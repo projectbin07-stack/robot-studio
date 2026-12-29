@@ -1,0 +1,2 @@
+The yaml dictionary has no key 'wrist' 
+when evaluating expression 'cfg.kinematics.wrist.x'

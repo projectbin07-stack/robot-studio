@@ -44,6 +44,13 @@
     }
   },
   {
+    "id": "feature-load-yaml",
+    "entry": "tests/corpus/features/load_yaml.xacro",
+    "packages": {
+      "demo_parts": "tests/corpus/features/pkgs/demo_parts"
+    }
+  },
+  {
     "id": "error-bad-condition",
     "entry": "tests/corpus/features/errors/bad_condition.xacro"
   },
@@ -131,6 +138,18 @@
   {
     "id": "error-string-condition",
     "entry": "tests/corpus/features/errors/string_condition.xacro"
+  },
+  {
+    "id": "error-load-yaml-missing-file",
+    "entry": "tests/corpus/features/errors/load_yaml_missing_file.xacro"
+  },
+  {
+    "id": "error-load-yaml-missing-key",
+    "entry": "tests/corpus/features/errors/load_yaml_missing_key.xacro"
+  },
+  {
+    "id": "error-load-yaml-bad-syntax",
+    "entry": "tests/corpus/features/errors/load_yaml_bad_syntax.xacro"
   },
   {
     "id": "turtlebot3-burger",

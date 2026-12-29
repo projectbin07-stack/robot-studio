@@ -1,0 +1,59 @@
+<?xml version="1.0" ?>
+<robot name="load_yaml">
+  <!-- scalars with their types -->
+  <types big="123456789012345678901234567890" description="A three joint arm described in YAML" dof="3" dof2="6" empty="None" half="1.25" hash="calib_12788084448423163542" name="demo_arm" numeric="numeric key" payload="2.5" quoted="a # b" sensors="[]" serial="15" tolerance="1e-3" wrist="True"/>
+  <!-- dotted and indexed access, nested -->
+  <access a="0.1625" b="1.570796327" c="-0.26179938779914946" d="0" e="1.5707963267948966" f="upper_arm" g="3" h="[0.2, 0.2, 0.8, 1.0]" i="True" j="False" k="-0.26249999999999996"/>
+  <!-- unit tags -->
+  <units deg="6.283185307179586" expr="3.141592653589793" inch="0.42545" mm="0.1625" mm2="0.03" mount="1.5707963267948966" neg="-6.283185307179586" rad="3.141592653589793"/>
+  <link name="base">
+    <visual>
+      <geometry>
+        <cylinder length="0.1625" radius="0.04"/>
+      </geometry>
+      <material name="base_colour">
+        <color rgba="0.2 0.2 0.8 1.0"/>
+      </material>
+    </visual>
+    <inertial>
+      <mass value="1.0"/>
+    </inertial>
+  </link>
+  <link name="upper_arm">
+    <visual>
+      <geometry>
+        <cylinder length="0.42545" radius="0.04"/>
+      </geometry>
+      <material name="upper_arm_colour">
+        <color rgba="0.2 0.2 0.8 1.0"/>
+      </material>
+    </visual>
+    <inertial>
+      <mass value="3.4"/>
+    </inertial>
+  </link>
+  <link name="forearm">
+    <visual>
+      <geometry>
+        <cylinder length="0.392" radius="0.03"/>
+      </geometry>
+      <material name="forearm_colour">
+        <color rgba="0.2 0.2 0.8 1.0"/>
+      </material>
+    </visual>
+    <inertial>
+      <mass value="1.0"/>
+    </inertial>
+  </link>
+  <joint name="shoulder_pan" type="revolute">
+    <limit effort="150.0" lower="-6.283185307179586" upper="6.283185307179586" velocity="3.141592653589793"/>
+  </joint>
+  <joint name="elbow_joint" type="revolute">
+    <limit effort="28.0" lower="-3.141592653589793" upper="3.141592653589793" velocity="3.141592653589793"/>
+  </joint>
+  <joint name="wrist_1" type="revolute">
+    <limit effort="12" velocity="3.141592653589793"/>
+  </joint>
+  <!-- dict methods still work on a loaded mapping -->
+  <methods get="default" keys="['shoulder', 'elbow']" n="3" names="['shoulder_pan', 'elbow_joint', 'wrist_1']" sorted="['pitch', 'roll', 'x', 'y', 'yaw', 'z']"/>
+</robot>

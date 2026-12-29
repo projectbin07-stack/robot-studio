@@ -1,0 +1,6 @@
+while parsing a flow sequence
+  in "@ROOT@/tests/corpus/features/errors/bad.yaml", line 2, column 4
+expected ',' or ']', but got ':'
+  in "@ROOT@/tests/corpus/features/errors/bad.yaml", line 3, column 2 
+when evaluating expression 'xacro.load_yaml('bad.yaml')' 
+when evaluating expression 'cfg.a'

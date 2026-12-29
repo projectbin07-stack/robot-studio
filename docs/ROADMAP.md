@@ -242,3 +242,4 @@ simulation and for the template form losing focus.
   row stays empty until they are done.
 - A screen reader pass (NVDA and VoiceOver).
 - Level of detail for very large meshes; a transform gizmo in the builder.
+- Done in 1.1.0: `xacro.load_yaml` ([xacro.md](xacro.md#reading-yaml)).

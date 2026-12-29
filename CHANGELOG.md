@@ -4,6 +4,38 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [1.1.0] - 2026-12-29
+
+Validation: software tests only, as before; nothing here touches a robot.
+
+### Added
+
+- **`xacro.load_yaml()`**, the first item on the list of known gaps:
+  descriptions that keep joint limits, calibration or kinematics in YAML
+  now open, Universal Robots' `ur_description` among them. Mappings are
+  dicts whose keys are also attributes (`cfg.limits.upper`), xacro's unit
+  tags work (`!degrees`, `!radians`, `!meters`, `!millimeters`, `!inches`,
+  `!foot`, each with an expression), and the YAML file is listed among the
+  files the model was read from.
+- A YAML reader without dependencies (`src/core/yaml.js`) that follows
+  PyYAML, which the official xacro uses: block and flow collections, plain,
+  quoted, literal and folded scalars, anchors, aliases, merge keys and the
+  YAML 1.1 scalar rules. What it does not read (several documents, explicit
+  keys, multi-line quoted scalars and a few more, listed in
+  [docs/xacro.md](docs/xacro.md#not-supported-honest-list)) is refused with
+  the file and line.
+- Checks: 44 YAML documents compared with PyYAML's own output
+  (`scripts/yaml_golden.py`, regenerated in CI), a corpus case that the
+  official xacro and Robot Studio expand to the same bytes, and three error
+  cases. Outside the test suite, all 17 robot types of
+  `Universal_Robots_ROS2_Description` (`humble`, `b8de82c`) expand to the
+  same bytes as the official xacro 2.1.1.
+
+### Changed
+
+- The Pages workflow's screenshot checks retry when the browser reports a
+  network failure reaching the live site, and only then.
+
 ## [1.0.0] - 2026-11-25
 
 Milestone 5, "Release polish": documentation, accessibility, a

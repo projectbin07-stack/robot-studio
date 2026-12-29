@@ -217,7 +217,7 @@ test("$(eval) helper functions read args with automatic types", () => {
   assert.match(out, /a="5.0" b="True" c="True"/);
 });
 
-test("xacro.* helpers, deprecated direct calls and unsupported load_yaml", () => {
+test("xacro.* helpers and deprecated direct calls", () => {
   const fs = memFs({
     "/p/main.xacro": doc(`<xacro:arg name="a" default="7"/>
   <v arg="\${xacro.arg('a')}" tok="\${xacro.tokenize('a b,c')}" tok2="\${xacro.tokenize('a;;b', ';', False)}" abs="\${xacro.abs_filename('m.stl')}"
@@ -240,12 +240,96 @@ test("xacro.* helpers, deprecated direct calls and unsupported load_yaml", () =>
   assert.ok(texts.includes("warning:careful"));
   assert.ok(texts.some((t) => /Using sorted\(\) directly is deprecated/.test(t)));
   assert.ok(texts.some((t) => /Using abs_filename\(\) directly is deprecated/.test(t)));
-  fails(() => expand(`<v a="\${xacro.load_yaml('x.yaml')}"/>`), /load_yaml\(\) is not supported/);
-  fails(() => expand(`<v a="\${load_yaml('x.yaml')}"/>`), /load_yaml\(\) is not supported/);
   fails(() => expand(`<v a="\${xacro.fatal('stop', 1)}"/>`), /stop 1/);
   fails(() => expand(`<v a="\${xacro.arg('zz')}"/>`), /KeyError/);
   fails(() => expand(`<v a="\${xacro.dotify(1)}"/>`), /expects a dict/);
   fails(() => expand(`<v a="\${xacro.dotify(dict(k=1)).z}"/>`), /has no attribute 'z'/);
+});
+
+test("xacro.load_yaml: values, dotted access, unit tags and the files read", () => {
+  const files = {
+    "/p/urdf/main.xacro":
+      doc(`<xacro:property name="c" value="\${xacro.load_yaml('../config/arm.yaml')}"/>
+  <xacro:property name="d" value="\${load_yaml('/p/config/arm.yaml')}"/>
+  <v name="\${c.name}" n="\${c.joints[1].limit.upper}" deg="\${c.joints[0].limit.upper}" len="\${c.reach}"
+     same="\${c == d}" list="\${c.joints[1].axis}" key="\${c['spaced key']}" has="\${'reach' in c}"
+     type="\${c.count * 2} \${c.ratio * 2} \${c.enabled} \${c.nothing} \${c.text * 2}" true_key="\${c[1]}"
+     twice="\${xacro.load_yaml('../config/arm.yaml').name}" items="\${len(c.joints[0].items())}"/>`),
+    "/p/config/arm.yaml": `name: arm
+count: 3
+ratio: 1.5
+enabled: on
+nothing: ~
+text: "7"
+reach: !millimeters 850
+spaced key: ok
+1: one
+yes: both
+joints:
+  - name: a
+    limit: {lower: !degrees -90, upper: !degrees 45*2}
+  - name: b
+    axis: [0, 0, 1]
+    limit:
+      lower: !radians -pi/2
+      upper: !radians pi / 2
+`,
+  };
+  const r = expandXacro("/p/urdf/main.xacro", memFs(files));
+  const out = serializeXml(r.root);
+  for (const attr of [
+    'name="arm"',
+    'n="1.5707963267948966"',
+    'deg="1.5707963267948966"',
+    'len="0.85"',
+    'same="True"',
+    'list="[0, 0, 1]"',
+    'key="ok"',
+    'has="True"',
+  ])
+    assert.ok(out.includes(` ${attr}`), `${attr} in ${out}`);
+  assert.match(out, /type="6 3.0 True None 77"/);
+  // In Python True == 1, so the later key "yes" replaces the value of the key 1.
+  assert.match(out, /true_key="both"/);
+  assert.match(out, /items="2"/);
+  assert.match(out, /twice="arm"/);
+  // The file is listed once among the files the model was read from.
+  assert.deepEqual(r.files, ["/p/urdf/main.xacro", "/p/config/arm.yaml"]);
+  assert.ok(r.messages.some((m) => /Using load_yaml\(\) directly is deprecated/.test(m.text)));
+});
+
+test("xacro.load_yaml: errors say which file and why", () => {
+  /** @param {string} yaml @param {string} expr */
+  const load = (yaml, expr = "c") =>
+    serializeXml(
+      expandXacro(
+        "/p/main.xacro",
+        memFs({
+          "/p/main.xacro": doc(
+            `<xacro:property name="c" value="\${xacro.load_yaml('c.yaml')}"/><v a="\${${expr}}"/>`,
+          ),
+          "/p/c.yaml": yaml,
+        }),
+      ).root,
+    );
+  assert.match(load("a: 1\n", "c.a"), /a="1"/);
+  assert.match(load("", "c"), /a="None"/);
+  assert.match(load("- 1\n- x\n", "c[1]"), /a="x"/);
+  fails(() => load("a: 1\n", "c.b"), /has no attribute 'b'/);
+  fails(() => load("a: [1,\n"), /cannot read \/p\/c.yaml: line 1: a \[ or \{ is not closed/);
+  fails(() => load("a: 1\n---\nb: 2\n"), /c.yaml: line 2: several documents/);
+  fails(
+    () => load("a: !gallons 3\n"),
+    /unknown YAML tag !gallons \(xacro knows !radians, !degrees/,
+  );
+  fails(() => load("a: !degrees ninety\n"), /ninety/);
+  // The text of a unit tag is an expression: x is a name, "'x'" a string.
+  fails(() => load("a: !degrees 'x'\n"), /name 'x' is not defined/);
+  fails(() => load("a: !degrees \"'x'\"\n"), /could not convert string to float/);
+  fails(
+    () => expand(`<v a="\${xacro.load_yaml('missing.yaml')}"/>`),
+    /load_yaml: no such file: .*missing.yaml \(written as 'missing.yaml'\)/,
+  );
 });
 
 test("warnings: unknown attributes, redefined globals, include children", () => {
@@ -403,4 +487,20 @@ test("a missing entry file and a malformed entry file are reported", () => {
     () => expandXacro("/bad.xacro", memFs({ "/bad.xacro": "<robot>" })),
     /bad\.xacro:1: XML parsing error/,
   );
+});
+
+test("xacro.load_yaml reads from the browser's file system, through $(find)", async () => {
+  const { VirtualFs } = await import("../src/core/vfs.js");
+  const fs = new VirtualFs();
+  fs.addText("/arm_description/package.xml", "<package><name>arm_description</name></package>");
+  fs.addText("/arm_description/config/limits.yaml", "elbow: {upper: !degrees 180, effort: 28.0}\n");
+  fs.addText(
+    "/arm_description/urdf/arm.urdf.xacro",
+    doc(`<xacro:property name="l" value="\${xacro.load_yaml('$(find arm_description)/config/limits.yaml')}"/>
+  <limit upper="\${l.elbow.upper}" effort="\${l.elbow.effort}"/>`),
+  );
+  fs.setPackage("arm_description", "/arm_description");
+  const r = expandXacro("/arm_description/urdf/arm.urdf.xacro", fs);
+  assert.match(serializeXml(r.root), /<limit effort="28.0" upper="3.141592653589793"\/>/);
+  assert.ok(r.files.includes("/arm_description/config/limits.yaml"));
 });

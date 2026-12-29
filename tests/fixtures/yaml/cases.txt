@@ -1,0 +1,337 @@
+#### joint limits in the style of ur_description
+# Joints limits
+#
+# Sources:
+#  - Universal Robots e-Series, User Manual
+joint_limits:
+  shoulder_pan:
+    # acceleration limits are not publicly available
+    has_acceleration_limits: false
+    has_effort_limits: true
+    has_position_limits: true
+    has_velocity_limits: true
+    max_effort: 150.0
+    max_position: !degrees  360.0
+    max_velocity: !degrees  180.0
+    min_position: !degrees -360.0
+  elbow_joint:
+    has_acceleration_limits: false
+    max_effort: 28.0
+    # we artificially limit this joint to half its actual joint position limit
+    max_position: !degrees  180.0
+    max_velocity: !radians pi
+    min_position: !degrees -180.0
+#### kinematics calibration
+kinematics:
+  shoulder:
+    x: 0
+    y: 0
+    z: 0.1625
+    roll: -0
+    pitch: 0
+    yaw: -2.6179938779914944e-01
+  upper_arm:
+    x: -0.000000000000000
+    y: 0
+    z: 0
+    roll: 1.570796327
+    pitch: 0
+    yaw: 0
+  hash: calib_12788084448423163542
+#### ros2_control controllers
+controller_manager:
+  ros__parameters:
+    update_rate: 100  # Hz
+    joint_state_broadcaster:
+      type: joint_state_broadcaster/JointStateBroadcaster
+    diff_drive_controller:
+      type: diff_drive_controller/DiffDriveController
+
+diff_drive_controller:
+  ros__parameters:
+    left_wheel_names: ["left_wheel_joint"]
+    right_wheel_names: ['right_wheel_joint']
+    wheel_separation: 0.287
+    wheels_per_side: 1
+    pose_covariance_diagonal: [0.001, 0.001, 0.001, 0.001, 0.001, 0.01]
+    open_loop: true
+    cmd_vel_timeout: 0.5
+    linear.x.max_velocity: 1.0
+    base_frame_id: base_link
+#### sequences of mappings
+sensors:
+  - name: lidar
+    frame: laser
+    range: {min: 0.12, max: 12.0}
+  - name: imu
+    frame: imu_link
+    axes: [x, y, z]
+  -
+    name: camera
+    size:
+      - 640
+      - 480
+#### sequence under the key at the same indentation
+wheels:
+- front_left
+- front_right
+caster:
+- rear
+count: 3
+#### nested sequences
+matrix:
+  - [1, 0, 0]
+  - [0, 1, 0]
+  - - 0
+    - 0
+    - 1
+  - - - deep
+#### scalars resolved as PyYAML does
+ints: [0, 7, -3, +5, 1_000, 0x1F, 0b101, 017, 190:20:30]
+floats: [1.0, -0.5, 1., .5, 1.5e+3, 1.0e-3, 6.02E+23, .inf, -.inf, .nan, 1_0.5, 1:30.5]
+not_floats: [1e3, 1e-3, 1.5e3, -.5, +.5, 1.2.3, 0x, 08, 1__, _1]
+bools: [yes, No, TRUE, false, on, Off, y, n, Yes, tRue]
+nulls: [~, null, Null, NULL, ]
+empty:
+tilde: ~
+strings: [abc, a b c, "12", '1.5', "true", 'null', v1.2, 1-2, 2001-x, a:b, http://example.com/x, "#fff", a#b]
+#### quoted scalars and escapes
+single: 'it''s here'
+double: "tab\there \"quoted\" \\ back\x41\u00e9\U0001F600 nl\n end"
+key with spaces: 1
+"quoted key": 2
+'single: key': 3
+"a:b": 4
+empty_single: ''
+empty_double: ""
+hash: "a # not a comment"
+plain_hash: a#b # comment
+url: http://example.com:8080/path
+windows: C:\Users\robot
+time: 12:30:45
+colon_end: "ends:"
+#### comments and blank lines
+
+# leading comment
+
+a: 1   # trailing
+
+  # indented comment
+b:
+  # inside
+  c: 2
+
+# end
+#### literal and folded block scalars
+literal: |
+  line one
+    indented
+  line three
+
+literal_strip: |-
+  no newline at the end
+
+literal_keep: |+
+  keeps
+
+folded: >
+  these lines
+  are folded
+
+  new paragraph
+    more indented
+  back
+folded_strip: >-
+  one
+  two
+after: 1
+#### block scalar in a sequence and with explicit indentation
+- |
+  first
+- >-
+  second
+  line
+- |2
+   one space kept
+- last
+#### block scalar at the end of the file with keep
+text: |+
+  a
+
+#### empty block scalar
+a: |
+b: 1
+#### anchors, aliases and merge keys
+defaults: &defaults
+  type: revolute
+  effort: 10
+  limits: &lim [1, 2]
+arm:
+  <<: *defaults
+  effort: 20
+wrist:
+  effort: 5
+  <<: *defaults
+  name: wrist
+both:
+  <<: [*defaults, {type: fixed, extra: yes}]
+alias_value: *lim
+twice:
+  <<: *defaults
+  <<: {type: prismatic}
+  effort: 1
+scalar_anchor: &s 3.5
+scalar_alias: *s
+list: [*s, *lim, &inline 7, *inline]
+#### flow collections over several lines
+limits: {
+  lower: -1.57,   # radians
+  upper: 1.57,
+  "effort": 10, velocity: 2.0,
+}
+points: [
+  [0, 0],
+  [1.5, 2.5],  # comment
+  {x: 1, y: 2},
+]
+empty_seq: []
+empty_map: {}
+nested: {a: [1, {b: [2, 3]}], c: {d: e}}
+json_style: {"a":1,"b":[true,null,"x"]}
+no_value: {a, b: , c: 1}
+adjacent: {a:1, b: 2}
+#### top-level sequence
+- 1
+- two
+- [3]
+- four: 4
+  five: 5
+- - nested
+#### top-level scalar
+just some text
+#### top-level flow
+[1, 2, {a: b}]
+#### document start and end markers
+%YAML 1.1
+---
+a: 1
+b: 2
+...
+#### document start with content
+--- [1, 2]
+#### empty document
+# nothing here
+#### explicit tags
+a: !!str 123
+b: !!float 3
+c: !!int "42"
+d: !!str yes
+e: !!bool "no"
+f: !!null ""
+g: ! 12
+h: [!!str 1, !!float 2]
+i: !!map {a: 1}
+j: !!seq [1]
+k: !!str
+#### keys of other types
+3: three
+2.5: two and a half
+yes: affirmative
+~: nothing
+"1": text one
+#### duplicate keys, the last one wins
+a: 1
+b: 2
+a: 3
+#### multi-line plain scalars
+description: this text
+  continues on the next line
+  and one more
+items:
+  - first item
+    continued
+  - second
+#### deep nesting
+a:
+  b:
+    c:
+      d:
+        - e:
+            f: 1
+          g: 2
+        - h
+      i: 3
+  j: 4
+k: 5
+#### indentation of four spaces and mixed widths
+robot:
+    base:
+        mass: 2.5
+        size: [0.3, 0.2, 0.1]
+    arm:
+      links:
+       - a
+       - b
+#### windows line endings and a byte order mark are read (written with LF here)
+a: 1
+b:
+  - 2
+#### strings that look special
+version: 1.10
+octal_like: 0o17
+hex_upper: 0X1F
+plus: +
+dash_text: -a
+dot: .
+dots: ...x
+tilde_text: ~x
+star: "*x"
+amp: "&x"
+question: ?x
+pipe: "|"
+percent: 100%
+at: "@home"
+comma: a, b
+brackets: a[0]
+#### sexagesimal and underscores
+a: 1:00
+b: 0:30
+c: 1_2_3
+d: 0x_ff
+e: 0b1_0
+f: 1_000.5
+#### error: bad indentation of a mapping entry
+a:
+  b: 1
+ c: 2
+#### error: tab indentation
+a:
+	b: 1
+#### error: unclosed flow sequence
+a: [1, 2
+#### error: unclosed quote
+a: "abc
+#### error: mapping value in a plain scalar
+a: b: c
+#### error: unknown alias
+a: *nope
+#### error: sequence item in a mapping
+a: 1
+- b
+#### error: text after a flow collection
+a: [1] x
+#### error: text after a quoted scalar
+a: "x" y
+#### error: unknown escape
+a: "\q"
+#### error: mapping after a scalar document
+text
+a: 1
+#### error: empty key
+a: 1
+: b
+#### error: sequence entry on the line of its key
+a: - b
+#### error: lone dash as a value
+a: -
+b: 1
