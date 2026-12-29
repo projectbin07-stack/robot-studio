@@ -1,0 +1,36 @@
+<?xml version="1.0"?>
+<robot name="percent_format" xmlns:xacro="http://www.ros.org/wiki/xacro">
+  <xacro:property name="n" value="7"/>
+  <xacro:property name="x" value="${pi / 7}"/>
+  <xacro:property name="big" value="1234567.891"/>
+  <xacro:property name="prefix" value="arm"/>
+  <xacro:property name="limits" value="${dict(lower=-1.5708, upper=1.5708, effort=28)}"/>
+
+  <!-- names: zero-padded counters, widths, left and right alignment -->
+  <xacro:macro name="segment" params="i">
+    <link name="${'%s_link_%02d' % (prefix, i)}"/>
+  </xacro:macro>
+  <xacro:segment i="1"/>
+  <xacro:segment i="12"/>
+  <names a="${'%03d' % n}" b="${'%5d|' % n}" c="${'%-5d|' % n}" d="${'%+d %+d' % (n, -n)}" e="${'% d' % n}"
+         f="${'%8s|%-8s|' % (prefix, prefix)}" g="${'%.2s' % prefix}" h="${'%r %s' % (prefix, [1, 'a'])}"
+         i="${'%*d|%-*d|' % (6, n, 6, n)}" j="${'%c%c' % (82, 'S')}" k="${'%d%%' % 50}" l="${'%05.1f' % -x}"/>
+
+  <!-- numbers: fixed, exponent and general forms; precision; flags; ties round to even -->
+  <numbers a="${'%.3f %.0f %.10f' % (x, x, x)}" b="${'%8.3f|%-8.3f|%08.3f|%+.3f' % (x, x, x, x)}"
+           c="${'%e %.2e %E %.0e' % (big, big, big, 2.5)}" d="${'%g %g %g %g' % (big, 0.0001, 0.00001, 100000.0)}"
+           e="${'%.3g %.10g %#.3g %G' % (big, big, 100.0, 1e-10)}" f="${'%.0f %.0f %.0f %.0f' % (0.5, 1.5, 2.5, 3.5)}"
+           g="${'%.2f %.2f %.1f' % (1.005, 2.675, 0.25)}" h="${'%.2f' % 1e22}" i="${'%f %e %g' % (-0.0, -0.0, -0.0)}"
+           j="${'%d %i %d' % (3.99, -3.99, True)}" k="${'%x %X %#x %o %#o %08.3x' % (255, 255, 255, 8, 8, 5)}"
+           l="${'%.3d %5.3d|' % (n, n)}" m="${'%10.4f|%-10.4f|%+010.4f' % (pi, pi, pi)}" o="${'%.15g %.17g' % (0.1, 0.1)}"
+           p="${'%5.1f%%' % 12.345}" q="${'%.6f' % 5e-7}" r="${'%d' % 123456789012345678901234567890}"/>
+
+  <!-- values by name from a dictionary -->
+  <keyed a="${'%(lower).2f to %(upper).2f' % limits}" b="${'%(effort)03d N' % limits}" c="${'%(lower)+.1e|%(effort)5s|' % limits}"/>
+
+  <!-- the usual use: fixed decimals in an origin -->
+  <joint name="${'%s_joint_%02d' % (prefix, n)}" type="revolute">
+    <origin xyz="${'%.4f %.4f %.4f' % (x, -x, x * 2)}" rpy="${'%.6f 0 %.6f' % (pi / 2, pi)}"/>
+    <limit lower="${'%.3f' % limits['lower']}" upper="${'%.3f' % limits['upper']}" effort="${'%d' % limits['effort']}" velocity="1"/>
+  </joint>
+</robot>

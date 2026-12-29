@@ -244,3 +244,5 @@ simulation and for the template form losing focus.
 - Level of detail for very large meshes; a transform gizmo in the builder.
 - Done in 1.1.0: `xacro.load_yaml` ([xacro.md](xacro.md#reading-yaml)).
 - Done in 1.2.0: comprehensions, generator expressions and `lambda` in `${}`.
+- Done in 1.3.0: `%` formatting as Python does it (flags, width, precision,
+  `%(key)s`), checked against Python.

@@ -1,0 +1,2 @@
+not enough arguments for format string 
+when evaluating expression ''%s_%02d' % ('arm',)'

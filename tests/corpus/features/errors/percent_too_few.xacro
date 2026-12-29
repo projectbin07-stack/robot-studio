@@ -1,0 +1,4 @@
+<?xml version="1.0"?>
+<robot name="percent_too_few" xmlns:xacro="http://www.ros.org/wiki/xacro">
+  <link name="${'%s_%02d' % ('arm',)}"/>
+</robot>
