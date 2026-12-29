@@ -94,8 +94,8 @@ model far beyond this budget will take proportionally longer.
 
 ## Limitations
 
-- Comprehensions and lambda are not supported, and a few YAML features in
-  files read by `xacro.load_yaml`
+- f-strings and set literals are not supported in `${}`, nor a few YAML
+  features in files read by `xacro.load_yaml`
   ([xacro.md](xacro.md#not-supported-honest-list)).
 - Floating and planar joints have no sliders (urdf-inspector's FK shows
   them at their origin).

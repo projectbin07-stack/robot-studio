@@ -51,6 +51,10 @@
     }
   },
   {
+    "id": "feature-comprehensions",
+    "entry": "tests/corpus/features/comprehensions.xacro"
+  },
+  {
     "id": "error-bad-condition",
     "entry": "tests/corpus/features/errors/bad_condition.xacro"
   },
@@ -131,9 +135,8 @@
     "entry": "tests/corpus/features/errors/float_string_condition.xacro"
   },
   {
-    "id": "unsupported-lambda",
-    "entry": "tests/corpus/features/lambda_expression.xacro",
-    "unsupported": "lambda expressions are not supported"
+    "id": "feature-lambda-call",
+    "entry": "tests/corpus/features/lambda_expression.xacro"
   },
   {
     "id": "error-string-condition",
@@ -150,6 +153,18 @@
   {
     "id": "error-load-yaml-bad-syntax",
     "entry": "tests/corpus/features/errors/load_yaml_bad_syntax.xacro"
+  },
+  {
+    "id": "error-comprehension-unpack",
+    "entry": "tests/corpus/features/errors/comprehension_unpack.xacro"
+  },
+  {
+    "id": "error-comprehension-name",
+    "entry": "tests/corpus/features/errors/comprehension_name.xacro"
+  },
+  {
+    "id": "error-lambda-arguments",
+    "entry": "tests/corpus/features/errors/lambda_arguments.xacro"
   },
   {
     "id": "turtlebot3-burger",

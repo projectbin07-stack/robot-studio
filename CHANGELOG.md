@@ -4,6 +4,34 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [1.2.0] - 2026-12-29
+
+Validation: software tests only; nothing here touches a robot.
+
+### Added
+
+- **Comprehensions, generator expressions and `lambda` in `${}`**, the
+  constructs most often met in descriptions that the expression subset
+  refused: `[prefix + str(i) for i in range(n)]`, filters and nested `for`s,
+  unpacking (`for name, (lo, hi) in ...`), dict comprehensions,
+  `' '.join(str(v) for v in xyz)`, `lambda` with defaults and closures.
+  Properties and macro parameters are visible inside them, as in xacro.
+- `sorted(key=, reverse=)` and `min` / `max(key=)`.
+- Limits that Python does not have, so a model file cannot hang or crash
+  the page: 2,000,000 comprehension steps and lambda calls per expression,
+  and 200 nested lambda calls.
+
+### Changed
+
+- The corpus case that recorded `lambda` as "accepted by the official
+  xacro, rejected by Robot Studio" is now an ordinary case with identical
+  output; no such case is left. New cases: a comprehension and lambda
+  fixture (identical byte for byte) and three errors that both tools
+  report.
+
+Still rejected: f-strings, set literals and set comprehensions, starred
+arguments and parameters, the walrus operator.
+
 ## [1.1.0] - 2026-12-29
 
 Validation: software tests only, as before; nothing here touches a robot.
