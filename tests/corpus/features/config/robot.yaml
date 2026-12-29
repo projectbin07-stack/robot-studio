@@ -1,0 +1,45 @@
+%YAML 1.1
+---
+name: demo_arm          # used as the robot name
+dof: 3
+payload_kg: 2.5
+continuous_wrist: yes
+description: >-
+  A three joint arm
+  described in YAML
+link_defaults: &link
+  radius: 0.04
+  colour: [0.2, 0.2, 0.8, 1.0]
+  mass: 1.0
+links:
+  - <<: *link
+    name: base
+    length: !millimeters 162.5
+  - <<: *link
+    name: upper_arm
+    length: !inches 16.75
+    mass: 3.4
+  - name: forearm
+    <<: *link
+    length: 0.392
+    radius: !millimeters 30
+kinematics:
+  shoulder: {x: 0, y: 0, z: 0.1625, roll: -0, pitch: 0, yaw: -2.6179938779914944e-01}
+  elbow:
+    x: -0.425
+    y: 0
+    z: 0
+    roll: 1.570796327
+    pitch: 0
+    yaw: 0
+mounting:
+  - [0.0, 0.0, 0.0]
+  - [0.0, 0.0, !degrees 90]
+1: numeric key
+"quoted key": "a # b"
+empty:
+sensors: []
+calibration_hash: calib_12788084448423163542
+serial: 0017
+big: 123456789012345678901234567890
+tolerance: 1e-3

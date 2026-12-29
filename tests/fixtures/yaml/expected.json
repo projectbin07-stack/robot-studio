@@ -1,0 +1,3183 @@
+[
+  {
+    "name": "joint limits in the style of ur_description",
+    "yaml": "# Joints limits\n#\n# Sources:\n#  - Universal Robots e-Series, User Manual\njoint_limits:\n  shoulder_pan:\n    # acceleration limits are not publicly available\n    has_acceleration_limits: false\n    has_effort_limits: true\n    has_position_limits: true\n    has_velocity_limits: true\n    max_effort: 150.0\n    max_position: !degrees  360.0\n    max_velocity: !degrees  180.0\n    min_position: !degrees -360.0\n  elbow_joint:\n    has_acceleration_limits: false\n    max_effort: 28.0\n    # we artificially limit this joint to half its actual joint position limit\n    max_position: !degrees  180.0\n    max_velocity: !radians pi\n    min_position: !degrees -180.0\n",
+    "value": {
+      "t": "map",
+      "v": [
+        [
+          {
+            "t": "str",
+            "v": "joint_limits"
+          },
+          {
+            "t": "map",
+            "v": [
+              [
+                {
+                  "t": "str",
+                  "v": "shoulder_pan"
+                },
+                {
+                  "t": "map",
+                  "v": [
+                    [
+                      {
+                        "t": "str",
+                        "v": "has_acceleration_limits"
+                      },
+                      {
+                        "t": "bool",
+                        "v": false
+                      }
+                    ],
+                    [
+                      {
+                        "t": "str",
+                        "v": "has_effort_limits"
+                      },
+                      {
+                        "t": "bool",
+                        "v": true
+                      }
+                    ],
+                    [
+                      {
+                        "t": "str",
+                        "v": "has_position_limits"
+                      },
+                      {
+                        "t": "bool",
+                        "v": true
+                      }
+                    ],
+                    [
+                      {
+                        "t": "str",
+                        "v": "has_velocity_limits"
+                      },
+                      {
+                        "t": "bool",
+                        "v": true
+                      }
+                    ],
+                    [
+                      {
+                        "t": "str",
+                        "v": "max_effort"
+                      },
+                      {
+                        "t": "float",
+                        "v": "150.0"
+                      }
+                    ],
+                    [
+                      {
+                        "t": "str",
+                        "v": "max_position"
+                      },
+                      {
+                        "t": "str",
+                        "v": "!degrees 360.0"
+                      }
+                    ],
+                    [
+                      {
+                        "t": "str",
+                        "v": "max_velocity"
+                      },
+                      {
+                        "t": "str",
+                        "v": "!degrees 180.0"
+                      }
+                    ],
+                    [
+                      {
+                        "t": "str",
+                        "v": "min_position"
+                      },
+                      {
+                        "t": "str",
+                        "v": "!degrees -360.0"
+                      }
+                    ]
+                  ]
+                }
+              ],
+              [
+                {
+                  "t": "str",
+                  "v": "elbow_joint"
+                },
+                {
+                  "t": "map",
+                  "v": [
+                    [
+                      {
+                        "t": "str",
+                        "v": "has_acceleration_limits"
+                      },
+                      {
+                        "t": "bool",
+                        "v": false
+                      }
+                    ],
+                    [
+                      {
+                        "t": "str",
+                        "v": "max_effort"
+                      },
+                      {
+                        "t": "float",
+                        "v": "28.0"
+                      }
+                    ],
+                    [
+                      {
+                        "t": "str",
+                        "v": "max_position"
+                      },
+                      {
+                        "t": "str",
+                        "v": "!degrees 180.0"
+                      }
+                    ],
+                    [
+                      {
+                        "t": "str",
+                        "v": "max_velocity"
+                      },
+                      {
+                        "t": "str",
+                        "v": "!radians pi"
+                      }
+                    ],
+                    [
+                      {
+                        "t": "str",
+                        "v": "min_position"
+                      },
+                      {
+                        "t": "str",
+                        "v": "!degrees -180.0"
+                      }
+                    ]
+                  ]
+                }
+              ]
+            ]
+          }
+        ]
+      ]
+    }
+  },
+  {
+    "name": "kinematics calibration",
+    "yaml": "kinematics:\n  shoulder:\n    x: 0\n    y: 0\n    z: 0.1625\n    roll: -0\n    pitch: 0\n    yaw: -2.6179938779914944e-01\n  upper_arm:\n    x: -0.000000000000000\n    y: 0\n    z: 0\n    roll: 1.570796327\n    pitch: 0\n    yaw: 0\n  hash: calib_12788084448423163542\n",
+    "value": {
+      "t": "map",
+      "v": [
+        [
+          {
+            "t": "str",
+            "v": "kinematics"
+          },
+          {
+            "t": "map",
+            "v": [
+              [
+                {
+                  "t": "str",
+                  "v": "shoulder"
+                },
+                {
+                  "t": "map",
+                  "v": [
+                    [
+                      {
+                        "t": "str",
+                        "v": "x"
+                      },
+                      {
+                        "t": "int",
+                        "v": "0"
+                      }
+                    ],
+                    [
+                      {
+                        "t": "str",
+                        "v": "y"
+                      },
+                      {
+                        "t": "int",
+                        "v": "0"
+                      }
+                    ],
+                    [
+                      {
+                        "t": "str",
+                        "v": "z"
+                      },
+                      {
+                        "t": "float",
+                        "v": "0.1625"
+                      }
+                    ],
+                    [
+                      {
+                        "t": "str",
+                        "v": "roll"
+                      },
+                      {
+                        "t": "int",
+                        "v": "0"
+                      }
+                    ],
+                    [
+                      {
+                        "t": "str",
+                        "v": "pitch"
+                      },
+                      {
+                        "t": "int",
+                        "v": "0"
+                      }
+                    ],
+                    [
+                      {
+                        "t": "str",
+                        "v": "yaw"
+                      },
+                      {
+                        "t": "float",
+                        "v": "-0.26179938779914946"
+                      }
+                    ]
+                  ]
+                }
+              ],
+              [
+                {
+                  "t": "str",
+                  "v": "upper_arm"
+                },
+                {
+                  "t": "map",
+                  "v": [
+                    [
+                      {
+                        "t": "str",
+                        "v": "x"
+                      },
+                      {
+                        "t": "float",
+                        "v": "-0.0"
+                      }
+                    ],
+                    [
+                      {
+                        "t": "str",
+                        "v": "y"
+                      },
+                      {
+                        "t": "int",
+                        "v": "0"
+                      }
+                    ],
+                    [
+                      {
+                        "t": "str",
+                        "v": "z"
+                      },
+                      {
+                        "t": "int",
+                        "v": "0"
+                      }
+                    ],
+                    [
+                      {
+                        "t": "str",
+                        "v": "roll"
+                      },
+                      {
+                        "t": "float",
+                        "v": "1.570796327"
+                      }
+                    ],
+                    [
+                      {
+                        "t": "str",
+                        "v": "pitch"
+                      },
+                      {
+                        "t": "int",
+                        "v": "0"
+                      }
+                    ],
+                    [
+                      {
+                        "t": "str",
+                        "v": "yaw"
+                      },
+                      {
+                        "t": "int",
+                        "v": "0"
+                      }
+                    ]
+                  ]
+                }
+              ],
+              [
+                {
+                  "t": "str",
+                  "v": "hash"
+                },
+                {
+                  "t": "str",
+                  "v": "calib_12788084448423163542"
+                }
+              ]
+            ]
+          }
+        ]
+      ]
+    }
+  },
+  {
+    "name": "ros2_control controllers",
+    "yaml": "controller_manager:\n  ros__parameters:\n    update_rate: 100  # Hz\n    joint_state_broadcaster:\n      type: joint_state_broadcaster/JointStateBroadcaster\n    diff_drive_controller:\n      type: diff_drive_controller/DiffDriveController\n\ndiff_drive_controller:\n  ros__parameters:\n    left_wheel_names: [\"left_wheel_joint\"]\n    right_wheel_names: ['right_wheel_joint']\n    wheel_separation: 0.287\n    wheels_per_side: 1\n    pose_covariance_diagonal: [0.001, 0.001, 0.001, 0.001, 0.001, 0.01]\n    open_loop: true\n    cmd_vel_timeout: 0.5\n    linear.x.max_velocity: 1.0\n    base_frame_id: base_link\n",
+    "value": {
+      "t": "map",
+      "v": [
+        [
+          {
+            "t": "str",
+            "v": "controller_manager"
+          },
+          {
+            "t": "map",
+            "v": [
+              [
+                {
+                  "t": "str",
+                  "v": "ros__parameters"
+                },
+                {
+                  "t": "map",
+                  "v": [
+                    [
+                      {
+                        "t": "str",
+                        "v": "update_rate"
+                      },
+                      {
+                        "t": "int",
+                        "v": "100"
+                      }
+                    ],
+                    [
+                      {
+                        "t": "str",
+                        "v": "joint_state_broadcaster"
+                      },
+                      {
+                        "t": "map",
+                        "v": [
+                          [
+                            {
+                              "t": "str",
+                              "v": "type"
+                            },
+                            {
+                              "t": "str",
+                              "v": "joint_state_broadcaster/JointStateBroadcaster"
+                            }
+                          ]
+                        ]
+                      }
+                    ],
+                    [
+                      {
+                        "t": "str",
+                        "v": "diff_drive_controller"
+                      },
+                      {
+                        "t": "map",
+                        "v": [
+                          [
+                            {
+                              "t": "str",
+                              "v": "type"
+                            },
+                            {
+                              "t": "str",
+                              "v": "diff_drive_controller/DiffDriveController"
+                            }
+                          ]
+                        ]
+                      }
+                    ]
+                  ]
+                }
+              ]
+            ]
+          }
+        ],
+        [
+          {
+            "t": "str",
+            "v": "diff_drive_controller"
+          },
+          {
+            "t": "map",
+            "v": [
+              [
+                {
+                  "t": "str",
+                  "v": "ros__parameters"
+                },
+                {
+                  "t": "map",
+                  "v": [
+                    [
+                      {
+                        "t": "str",
+                        "v": "left_wheel_names"
+                      },
+                      {
+                        "t": "seq",
+                        "v": [
+                          {
+                            "t": "str",
+                            "v": "left_wheel_joint"
+                          }
+                        ]
+                      }
+                    ],
+                    [
+                      {
+                        "t": "str",
+                        "v": "right_wheel_names"
+                      },
+                      {
+                        "t": "seq",
+                        "v": [
+                          {
+                            "t": "str",
+                            "v": "right_wheel_joint"
+                          }
+                        ]
+                      }
+                    ],
+                    [
+                      {
+                        "t": "str",
+                        "v": "wheel_separation"
+                      },
+                      {
+                        "t": "float",
+                        "v": "0.287"
+                      }
+                    ],
+                    [
+                      {
+                        "t": "str",
+                        "v": "wheels_per_side"
+                      },
+                      {
+                        "t": "int",
+                        "v": "1"
+                      }
+                    ],
+                    [
+                      {
+                        "t": "str",
+                        "v": "pose_covariance_diagonal"
+                      },
+                      {
+                        "t": "seq",
+                        "v": [
+                          {
+                            "t": "float",
+                            "v": "0.001"
+                          },
+                          {
+                            "t": "float",
+                            "v": "0.001"
+                          },
+                          {
+                            "t": "float",
+                            "v": "0.001"
+                          },
+                          {
+                            "t": "float",
+                            "v": "0.001"
+                          },
+                          {
+                            "t": "float",
+                            "v": "0.001"
+                          },
+                          {
+                            "t": "float",
+                            "v": "0.01"
+                          }
+                        ]
+                      }
+                    ],
+                    [
+                      {
+                        "t": "str",
+                        "v": "open_loop"
+                      },
+                      {
+                        "t": "bool",
+                        "v": true
+                      }
+                    ],
+                    [
+                      {
+                        "t": "str",
+                        "v": "cmd_vel_timeout"
+                      },
+                      {
+                        "t": "float",
+                        "v": "0.5"
+                      }
+                    ],
+                    [
+                      {
+                        "t": "str",
+                        "v": "linear.x.max_velocity"
+                      },
+                      {
+                        "t": "float",
+                        "v": "1.0"
+                      }
+                    ],
+                    [
+                      {
+                        "t": "str",
+                        "v": "base_frame_id"
+                      },
+                      {
+                        "t": "str",
+                        "v": "base_link"
+                      }
+                    ]
+                  ]
+                }
+              ]
+            ]
+          }
+        ]
+      ]
+    }
+  },
+  {
+    "name": "sequences of mappings",
+    "yaml": "sensors:\n  - name: lidar\n    frame: laser\n    range: {min: 0.12, max: 12.0}\n  - name: imu\n    frame: imu_link\n    axes: [x, y, z]\n  -\n    name: camera\n    size:\n      - 640\n      - 480\n",
+    "value": {
+      "t": "map",
+      "v": [
+        [
+          {
+            "t": "str",
+            "v": "sensors"
+          },
+          {
+            "t": "seq",
+            "v": [
+              {
+                "t": "map",
+                "v": [
+                  [
+                    {
+                      "t": "str",
+                      "v": "name"
+                    },
+                    {
+                      "t": "str",
+                      "v": "lidar"
+                    }
+                  ],
+                  [
+                    {
+                      "t": "str",
+                      "v": "frame"
+                    },
+                    {
+                      "t": "str",
+                      "v": "laser"
+                    }
+                  ],
+                  [
+                    {
+                      "t": "str",
+                      "v": "range"
+                    },
+                    {
+                      "t": "map",
+                      "v": [
+                        [
+                          {
+                            "t": "str",
+                            "v": "min"
+                          },
+                          {
+                            "t": "float",
+                            "v": "0.12"
+                          }
+                        ],
+                        [
+                          {
+                            "t": "str",
+                            "v": "max"
+                          },
+                          {
+                            "t": "float",
+                            "v": "12.0"
+                          }
+                        ]
+                      ]
+                    }
+                  ]
+                ]
+              },
+              {
+                "t": "map",
+                "v": [
+                  [
+                    {
+                      "t": "str",
+                      "v": "name"
+                    },
+                    {
+                      "t": "str",
+                      "v": "imu"
+                    }
+                  ],
+                  [
+                    {
+                      "t": "str",
+                      "v": "frame"
+                    },
+                    {
+                      "t": "str",
+                      "v": "imu_link"
+                    }
+                  ],
+                  [
+                    {
+                      "t": "str",
+                      "v": "axes"
+                    },
+                    {
+                      "t": "seq",
+                      "v": [
+                        {
+                          "t": "str",
+                          "v": "x"
+                        },
+                        {
+                          "t": "str",
+                          "v": "y"
+                        },
+                        {
+                          "t": "str",
+                          "v": "z"
+                        }
+                      ]
+                    }
+                  ]
+                ]
+              },
+              {
+                "t": "map",
+                "v": [
+                  [
+                    {
+                      "t": "str",
+                      "v": "name"
+                    },
+                    {
+                      "t": "str",
+                      "v": "camera"
+                    }
+                  ],
+                  [
+                    {
+                      "t": "str",
+                      "v": "size"
+                    },
+                    {
+                      "t": "seq",
+                      "v": [
+                        {
+                          "t": "int",
+                          "v": "640"
+                        },
+                        {
+                          "t": "int",
+                          "v": "480"
+                        }
+                      ]
+                    }
+                  ]
+                ]
+              }
+            ]
+          }
+        ]
+      ]
+    }
+  },
+  {
+    "name": "sequence under the key at the same indentation",
+    "yaml": "wheels:\n- front_left\n- front_right\ncaster:\n- rear\ncount: 3\n",
+    "value": {
+      "t": "map",
+      "v": [
+        [
+          {
+            "t": "str",
+            "v": "wheels"
+          },
+          {
+            "t": "seq",
+            "v": [
+              {
+                "t": "str",
+                "v": "front_left"
+              },
+              {
+                "t": "str",
+                "v": "front_right"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "t": "str",
+            "v": "caster"
+          },
+          {
+            "t": "seq",
+            "v": [
+              {
+                "t": "str",
+                "v": "rear"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "t": "str",
+            "v": "count"
+          },
+          {
+            "t": "int",
+            "v": "3"
+          }
+        ]
+      ]
+    }
+  },
+  {
+    "name": "nested sequences",
+    "yaml": "matrix:\n  - [1, 0, 0]\n  - [0, 1, 0]\n  - - 0\n    - 0\n    - 1\n  - - - deep\n",
+    "value": {
+      "t": "map",
+      "v": [
+        [
+          {
+            "t": "str",
+            "v": "matrix"
+          },
+          {
+            "t": "seq",
+            "v": [
+              {
+                "t": "seq",
+                "v": [
+                  {
+                    "t": "int",
+                    "v": "1"
+                  },
+                  {
+                    "t": "int",
+                    "v": "0"
+                  },
+                  {
+                    "t": "int",
+                    "v": "0"
+                  }
+                ]
+              },
+              {
+                "t": "seq",
+                "v": [
+                  {
+                    "t": "int",
+                    "v": "0"
+                  },
+                  {
+                    "t": "int",
+                    "v": "1"
+                  },
+                  {
+                    "t": "int",
+                    "v": "0"
+                  }
+                ]
+              },
+              {
+                "t": "seq",
+                "v": [
+                  {
+                    "t": "int",
+                    "v": "0"
+                  },
+                  {
+                    "t": "int",
+                    "v": "0"
+                  },
+                  {
+                    "t": "int",
+                    "v": "1"
+                  }
+                ]
+              },
+              {
+                "t": "seq",
+                "v": [
+                  {
+                    "t": "seq",
+                    "v": [
+                      {
+                        "t": "str",
+                        "v": "deep"
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      ]
+    }
+  },
+  {
+    "name": "scalars resolved as PyYAML does",
+    "yaml": "ints: [0, 7, -3, +5, 1_000, 0x1F, 0b101, 017, 190:20:30]\nfloats: [1.0, -0.5, 1., .5, 1.5e+3, 1.0e-3, 6.02E+23, .inf, -.inf, .nan, 1_0.5, 1:30.5]\nnot_floats: [1e3, 1e-3, 1.5e3, -.5, +.5, 1.2.3, 0x, 08, 1__, _1]\nbools: [yes, No, TRUE, false, on, Off, y, n, Yes, tRue]\nnulls: [~, null, Null, NULL, ]\nempty:\ntilde: ~\nstrings: [abc, a b c, \"12\", '1.5', \"true\", 'null', v1.2, 1-2, 2001-x, a:b, http://example.com/x, \"#fff\", a#b]\n",
+    "value": {
+      "t": "map",
+      "v": [
+        [
+          {
+            "t": "str",
+            "v": "ints"
+          },
+          {
+            "t": "seq",
+            "v": [
+              {
+                "t": "int",
+                "v": "0"
+              },
+              {
+                "t": "int",
+                "v": "7"
+              },
+              {
+                "t": "int",
+                "v": "-3"
+              },
+              {
+                "t": "int",
+                "v": "5"
+              },
+              {
+                "t": "int",
+                "v": "1000"
+              },
+              {
+                "t": "int",
+                "v": "31"
+              },
+              {
+                "t": "int",
+                "v": "5"
+              },
+              {
+                "t": "int",
+                "v": "15"
+              },
+              {
+                "t": "int",
+                "v": "685230"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "t": "str",
+            "v": "floats"
+          },
+          {
+            "t": "seq",
+            "v": [
+              {
+                "t": "float",
+                "v": "1.0"
+              },
+              {
+                "t": "float",
+                "v": "-0.5"
+              },
+              {
+                "t": "float",
+                "v": "1.0"
+              },
+              {
+                "t": "float",
+                "v": "0.5"
+              },
+              {
+                "t": "float",
+                "v": "1500.0"
+              },
+              {
+                "t": "float",
+                "v": "0.001"
+              },
+              {
+                "t": "float",
+                "v": "6.02e+23"
+              },
+              {
+                "t": "float",
+                "v": "inf"
+              },
+              {
+                "t": "float",
+                "v": "-inf"
+              },
+              {
+                "t": "float",
+                "v": "nan"
+              },
+              {
+                "t": "float",
+                "v": "10.5"
+              },
+              {
+                "t": "float",
+                "v": "90.5"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "t": "str",
+            "v": "not_floats"
+          },
+          {
+            "t": "seq",
+            "v": [
+              {
+                "t": "str",
+                "v": "1e3"
+              },
+              {
+                "t": "str",
+                "v": "1e-3"
+              },
+              {
+                "t": "str",
+                "v": "1.5e3"
+              },
+              {
+                "t": "str",
+                "v": "-.5"
+              },
+              {
+                "t": "str",
+                "v": "+.5"
+              },
+              {
+                "t": "str",
+                "v": "1.2.3"
+              },
+              {
+                "t": "str",
+                "v": "0x"
+              },
+              {
+                "t": "str",
+                "v": "08"
+              },
+              {
+                "t": "int",
+                "v": "1"
+              },
+              {
+                "t": "str",
+                "v": "_1"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "t": "str",
+            "v": "bools"
+          },
+          {
+            "t": "seq",
+            "v": [
+              {
+                "t": "bool",
+                "v": true
+              },
+              {
+                "t": "bool",
+                "v": false
+              },
+              {
+                "t": "bool",
+                "v": true
+              },
+              {
+                "t": "bool",
+                "v": false
+              },
+              {
+                "t": "bool",
+                "v": true
+              },
+              {
+                "t": "bool",
+                "v": false
+              },
+              {
+                "t": "str",
+                "v": "y"
+              },
+              {
+                "t": "str",
+                "v": "n"
+              },
+              {
+                "t": "bool",
+                "v": true
+              },
+              {
+                "t": "str",
+                "v": "tRue"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "t": "str",
+            "v": "nulls"
+          },
+          {
+            "t": "seq",
+            "v": [
+              {
+                "t": "null"
+              },
+              {
+                "t": "null"
+              },
+              {
+                "t": "null"
+              },
+              {
+                "t": "null"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "t": "str",
+            "v": "empty"
+          },
+          {
+            "t": "null"
+          }
+        ],
+        [
+          {
+            "t": "str",
+            "v": "tilde"
+          },
+          {
+            "t": "null"
+          }
+        ],
+        [
+          {
+            "t": "str",
+            "v": "strings"
+          },
+          {
+            "t": "seq",
+            "v": [
+              {
+                "t": "str",
+                "v": "abc"
+              },
+              {
+                "t": "str",
+                "v": "a b c"
+              },
+              {
+                "t": "str",
+                "v": "12"
+              },
+              {
+                "t": "str",
+                "v": "1.5"
+              },
+              {
+                "t": "str",
+                "v": "true"
+              },
+              {
+                "t": "str",
+                "v": "null"
+              },
+              {
+                "t": "str",
+                "v": "v1.2"
+              },
+              {
+                "t": "str",
+                "v": "1-2"
+              },
+              {
+                "t": "str",
+                "v": "2001-x"
+              },
+              {
+                "t": "str",
+                "v": "a:b"
+              },
+              {
+                "t": "str",
+                "v": "http://example.com/x"
+              },
+              {
+                "t": "str",
+                "v": "#fff"
+              },
+              {
+                "t": "str",
+                "v": "a#b"
+              }
+            ]
+          }
+        ]
+      ]
+    }
+  },
+  {
+    "name": "quoted scalars and escapes",
+    "yaml": "single: 'it''s here'\ndouble: \"tab\\there \\\"quoted\\\" \\\\ back\\x41\\u00e9\\U0001F600 nl\\n end\"\nkey with spaces: 1\n\"quoted key\": 2\n'single: key': 3\n\"a:b\": 4\nempty_single: ''\nempty_double: \"\"\nhash: \"a # not a comment\"\nplain_hash: a#b # comment\nurl: http://example.com:8080/path\nwindows: C:\\Users\\robot\ntime: 12:30:45\ncolon_end: \"ends:\"\n",
+    "value": {
+      "t": "map",
+      "v": [
+        [
+          {
+            "t": "str",
+            "v": "single"
+          },
+          {
+            "t": "str",
+            "v": "it's here"
+          }
+        ],
+        [
+          {
+            "t": "str",
+            "v": "double"
+          },
+          {
+            "t": "str",
+            "v": "tab\there \"quoted\" \\ backAé😀 nl\n end"
+          }
+        ],
+        [
+          {
+            "t": "str",
+            "v": "key with spaces"
+          },
+          {
+            "t": "int",
+            "v": "1"
+          }
+        ],
+        [
+          {
+            "t": "str",
+            "v": "quoted key"
+          },
+          {
+            "t": "int",
+            "v": "2"
+          }
+        ],
+        [
+          {
+            "t": "str",
+            "v": "single: key"
+          },
+          {
+            "t": "int",
+            "v": "3"
+          }
+        ],
+        [
+          {
+            "t": "str",
+            "v": "a:b"
+          },
+          {
+            "t": "int",
+            "v": "4"
+          }
+        ],
+        [
+          {
+            "t": "str",
+            "v": "empty_single"
+          },
+          {
+            "t": "str",
+            "v": ""
+          }
+        ],
+        [
+          {
+            "t": "str",
+            "v": "empty_double"
+          },
+          {
+            "t": "str",
+            "v": ""
+          }
+        ],
+        [
+          {
+            "t": "str",
+            "v": "hash"
+          },
+          {
+            "t": "str",
+            "v": "a # not a comment"
+          }
+        ],
+        [
+          {
+            "t": "str",
+            "v": "plain_hash"
+          },
+          {
+            "t": "str",
+            "v": "a#b"
+          }
+        ],
+        [
+          {
+            "t": "str",
+            "v": "url"
+          },
+          {
+            "t": "str",
+            "v": "http://example.com:8080/path"
+          }
+        ],
+        [
+          {
+            "t": "str",
+            "v": "windows"
+          },
+          {
+            "t": "str",
+            "v": "C:\\Users\\robot"
+          }
+        ],
+        [
+          {
+            "t": "str",
+            "v": "time"
+          },
+          {
+            "t": "int",
+            "v": "45045"
+          }
+        ],
+        [
+          {
+            "t": "str",
+            "v": "colon_end"
+          },
+          {
+            "t": "str",
+            "v": "ends:"
+          }
+        ]
+      ]
+    }
+  },
+  {
+    "name": "comments and blank lines",
+    "yaml": "\n# leading comment\n\na: 1   # trailing\n\n  # indented comment\nb:\n  # inside\n  c: 2\n\n# end\n",
+    "value": {
+      "t": "map",
+      "v": [
+        [
+          {
+            "t": "str",
+            "v": "a"
+          },
+          {
+            "t": "int",
+            "v": "1"
+          }
+        ],
+        [
+          {
+            "t": "str",
+            "v": "b"
+          },
+          {
+            "t": "map",
+            "v": [
+              [
+                {
+                  "t": "str",
+                  "v": "c"
+                },
+                {
+                  "t": "int",
+                  "v": "2"
+                }
+              ]
+            ]
+          }
+        ]
+      ]
+    }
+  },
+  {
+    "name": "literal and folded block scalars",
+    "yaml": "literal: |\n  line one\n    indented\n  line three\n\nliteral_strip: |-\n  no newline at the end\n\nliteral_keep: |+\n  keeps\n\nfolded: >\n  these lines\n  are folded\n\n  new paragraph\n    more indented\n  back\nfolded_strip: >-\n  one\n  two\nafter: 1\n",
+    "value": {
+      "t": "map",
+      "v": [
+        [
+          {
+            "t": "str",
+            "v": "literal"
+          },
+          {
+            "t": "str",
+            "v": "line one\n  indented\nline three\n"
+          }
+        ],
+        [
+          {
+            "t": "str",
+            "v": "literal_strip"
+          },
+          {
+            "t": "str",
+            "v": "no newline at the end"
+          }
+        ],
+        [
+          {
+            "t": "str",
+            "v": "literal_keep"
+          },
+          {
+            "t": "str",
+            "v": "keeps\n\n"
+          }
+        ],
+        [
+          {
+            "t": "str",
+            "v": "folded"
+          },
+          {
+            "t": "str",
+            "v": "these lines are folded\nnew paragraph\n  more indented\nback\n"
+          }
+        ],
+        [
+          {
+            "t": "str",
+            "v": "folded_strip"
+          },
+          {
+            "t": "str",
+            "v": "one two"
+          }
+        ],
+        [
+          {
+            "t": "str",
+            "v": "after"
+          },
+          {
+            "t": "int",
+            "v": "1"
+          }
+        ]
+      ]
+    }
+  },
+  {
+    "name": "block scalar in a sequence and with explicit indentation",
+    "yaml": "- |\n  first\n- >-\n  second\n  line\n- |2\n   one space kept\n- last\n",
+    "value": {
+      "t": "seq",
+      "v": [
+        {
+          "t": "str",
+          "v": "first\n"
+        },
+        {
+          "t": "str",
+          "v": "second line"
+        },
+        {
+          "t": "str",
+          "v": " one space kept\n"
+        },
+        {
+          "t": "str",
+          "v": "last"
+        }
+      ]
+    }
+  },
+  {
+    "name": "block scalar at the end of the file with keep",
+    "yaml": "text: |+\n  a\n\n",
+    "value": {
+      "t": "map",
+      "v": [
+        [
+          {
+            "t": "str",
+            "v": "text"
+          },
+          {
+            "t": "str",
+            "v": "a\n\n"
+          }
+        ]
+      ]
+    }
+  },
+  {
+    "name": "empty block scalar",
+    "yaml": "a: |\nb: 1\n",
+    "value": {
+      "t": "map",
+      "v": [
+        [
+          {
+            "t": "str",
+            "v": "a"
+          },
+          {
+            "t": "str",
+            "v": ""
+          }
+        ],
+        [
+          {
+            "t": "str",
+            "v": "b"
+          },
+          {
+            "t": "int",
+            "v": "1"
+          }
+        ]
+      ]
+    }
+  },
+  {
+    "name": "anchors, aliases and merge keys",
+    "yaml": "defaults: &defaults\n  type: revolute\n  effort: 10\n  limits: &lim [1, 2]\narm:\n  <<: *defaults\n  effort: 20\nwrist:\n  effort: 5\n  <<: *defaults\n  name: wrist\nboth:\n  <<: [*defaults, {type: fixed, extra: yes}]\nalias_value: *lim\ntwice:\n  <<: *defaults\n  <<: {type: prismatic}\n  effort: 1\nscalar_anchor: &s 3.5\nscalar_alias: *s\nlist: [*s, *lim, &inline 7, *inline]\n",
+    "value": {
+      "t": "map",
+      "v": [
+        [
+          {
+            "t": "str",
+            "v": "defaults"
+          },
+          {
+            "t": "map",
+            "v": [
+              [
+                {
+                  "t": "str",
+                  "v": "type"
+                },
+                {
+                  "t": "str",
+                  "v": "revolute"
+                }
+              ],
+              [
+                {
+                  "t": "str",
+                  "v": "effort"
+                },
+                {
+                  "t": "int",
+                  "v": "10"
+                }
+              ],
+              [
+                {
+                  "t": "str",
+                  "v": "limits"
+                },
+                {
+                  "t": "seq",
+                  "v": [
+                    {
+                      "t": "int",
+                      "v": "1"
+                    },
+                    {
+                      "t": "int",
+                      "v": "2"
+                    }
+                  ]
+                }
+              ]
+            ]
+          }
+        ],
+        [
+          {
+            "t": "str",
+            "v": "arm"
+          },
+          {
+            "t": "map",
+            "v": [
+              [
+                {
+                  "t": "str",
+                  "v": "type"
+                },
+                {
+                  "t": "str",
+                  "v": "revolute"
+                }
+              ],
+              [
+                {
+                  "t": "str",
+                  "v": "effort"
+                },
+                {
+                  "t": "int",
+                  "v": "20"
+                }
+              ],
+              [
+                {
+                  "t": "str",
+                  "v": "limits"
+                },
+                {
+                  "t": "seq",
+                  "v": [
+                    {
+                      "t": "int",
+                      "v": "1"
+                    },
+                    {
+                      "t": "int",
+                      "v": "2"
+                    }
+                  ]
+                }
+              ]
+            ]
+          }
+        ],
+        [
+          {
+            "t": "str",
+            "v": "wrist"
+          },
+          {
+            "t": "map",
+            "v": [
+              [
+                {
+                  "t": "str",
+                  "v": "type"
+                },
+                {
+                  "t": "str",
+                  "v": "revolute"
+                }
+              ],
+              [
+                {
+                  "t": "str",
+                  "v": "effort"
+                },
+                {
+                  "t": "int",
+                  "v": "5"
+                }
+              ],
+              [
+                {
+                  "t": "str",
+                  "v": "limits"
+                },
+                {
+                  "t": "seq",
+                  "v": [
+                    {
+                      "t": "int",
+                      "v": "1"
+                    },
+                    {
+                      "t": "int",
+                      "v": "2"
+                    }
+                  ]
+                }
+              ],
+              [
+                {
+                  "t": "str",
+                  "v": "name"
+                },
+                {
+                  "t": "str",
+                  "v": "wrist"
+                }
+              ]
+            ]
+          }
+        ],
+        [
+          {
+            "t": "str",
+            "v": "both"
+          },
+          {
+            "t": "map",
+            "v": [
+              [
+                {
+                  "t": "str",
+                  "v": "type"
+                },
+                {
+                  "t": "str",
+                  "v": "fixed"
+                }
+              ],
+              [
+                {
+                  "t": "str",
+                  "v": "effort"
+                },
+                {
+                  "t": "int",
+                  "v": "10"
+                }
+              ],
+              [
+                {
+                  "t": "str",
+                  "v": "limits"
+                },
+                {
+                  "t": "seq",
+                  "v": [
+                    {
+                      "t": "int",
+                      "v": "1"
+                    },
+                    {
+                      "t": "int",
+                      "v": "2"
+                    }
+                  ]
+                }
+              ],
+              [
+                {
+                  "t": "str",
+                  "v": "extra"
+                },
+                {
+                  "t": "bool",
+                  "v": true
+                }
+              ]
+            ]
+          }
+        ],
+        [
+          {
+            "t": "str",
+            "v": "alias_value"
+          },
+          {
+            "t": "seq",
+            "v": [
+              {
+                "t": "int",
+                "v": "1"
+              },
+              {
+                "t": "int",
+                "v": "2"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "t": "str",
+            "v": "twice"
+          },
+          {
+            "t": "map",
+            "v": [
+              [
+                {
+                  "t": "str",
+                  "v": "type"
+                },
+                {
+                  "t": "str",
+                  "v": "prismatic"
+                }
+              ],
+              [
+                {
+                  "t": "str",
+                  "v": "effort"
+                },
+                {
+                  "t": "int",
+                  "v": "1"
+                }
+              ],
+              [
+                {
+                  "t": "str",
+                  "v": "limits"
+                },
+                {
+                  "t": "seq",
+                  "v": [
+                    {
+                      "t": "int",
+                      "v": "1"
+                    },
+                    {
+                      "t": "int",
+                      "v": "2"
+                    }
+                  ]
+                }
+              ]
+            ]
+          }
+        ],
+        [
+          {
+            "t": "str",
+            "v": "scalar_anchor"
+          },
+          {
+            "t": "float",
+            "v": "3.5"
+          }
+        ],
+        [
+          {
+            "t": "str",
+            "v": "scalar_alias"
+          },
+          {
+            "t": "float",
+            "v": "3.5"
+          }
+        ],
+        [
+          {
+            "t": "str",
+            "v": "list"
+          },
+          {
+            "t": "seq",
+            "v": [
+              {
+                "t": "float",
+                "v": "3.5"
+              },
+              {
+                "t": "seq",
+                "v": [
+                  {
+                    "t": "int",
+                    "v": "1"
+                  },
+                  {
+                    "t": "int",
+                    "v": "2"
+                  }
+                ]
+              },
+              {
+                "t": "int",
+                "v": "7"
+              },
+              {
+                "t": "int",
+                "v": "7"
+              }
+            ]
+          }
+        ]
+      ]
+    }
+  },
+  {
+    "name": "flow collections over several lines",
+    "yaml": "limits: {\n  lower: -1.57,   # radians\n  upper: 1.57,\n  \"effort\": 10, velocity: 2.0,\n}\npoints: [\n  [0, 0],\n  [1.5, 2.5],  # comment\n  {x: 1, y: 2},\n]\nempty_seq: []\nempty_map: {}\nnested: {a: [1, {b: [2, 3]}], c: {d: e}}\njson_style: {\"a\":1,\"b\":[true,null,\"x\"]}\nno_value: {a, b: , c: 1}\nadjacent: {a:1, b: 2}\n",
+    "value": {
+      "t": "map",
+      "v": [
+        [
+          {
+            "t": "str",
+            "v": "limits"
+          },
+          {
+            "t": "map",
+            "v": [
+              [
+                {
+                  "t": "str",
+                  "v": "lower"
+                },
+                {
+                  "t": "float",
+                  "v": "-1.57"
+                }
+              ],
+              [
+                {
+                  "t": "str",
+                  "v": "upper"
+                },
+                {
+                  "t": "float",
+                  "v": "1.57"
+                }
+              ],
+              [
+                {
+                  "t": "str",
+                  "v": "effort"
+                },
+                {
+                  "t": "int",
+                  "v": "10"
+                }
+              ],
+              [
+                {
+                  "t": "str",
+                  "v": "velocity"
+                },
+                {
+                  "t": "float",
+                  "v": "2.0"
+                }
+              ]
+            ]
+          }
+        ],
+        [
+          {
+            "t": "str",
+            "v": "points"
+          },
+          {
+            "t": "seq",
+            "v": [
+              {
+                "t": "seq",
+                "v": [
+                  {
+                    "t": "int",
+                    "v": "0"
+                  },
+                  {
+                    "t": "int",
+                    "v": "0"
+                  }
+                ]
+              },
+              {
+                "t": "seq",
+                "v": [
+                  {
+                    "t": "float",
+                    "v": "1.5"
+                  },
+                  {
+                    "t": "float",
+                    "v": "2.5"
+                  }
+                ]
+              },
+              {
+                "t": "map",
+                "v": [
+                  [
+                    {
+                      "t": "str",
+                      "v": "x"
+                    },
+                    {
+                      "t": "int",
+                      "v": "1"
+                    }
+                  ],
+                  [
+                    {
+                      "t": "str",
+                      "v": "y"
+                    },
+                    {
+                      "t": "int",
+                      "v": "2"
+                    }
+                  ]
+                ]
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "t": "str",
+            "v": "empty_seq"
+          },
+          {
+            "t": "seq",
+            "v": []
+          }
+        ],
+        [
+          {
+            "t": "str",
+            "v": "empty_map"
+          },
+          {
+            "t": "map",
+            "v": []
+          }
+        ],
+        [
+          {
+            "t": "str",
+            "v": "nested"
+          },
+          {
+            "t": "map",
+            "v": [
+              [
+                {
+                  "t": "str",
+                  "v": "a"
+                },
+                {
+                  "t": "seq",
+                  "v": [
+                    {
+                      "t": "int",
+                      "v": "1"
+                    },
+                    {
+                      "t": "map",
+                      "v": [
+                        [
+                          {
+                            "t": "str",
+                            "v": "b"
+                          },
+                          {
+                            "t": "seq",
+                            "v": [
+                              {
+                                "t": "int",
+                                "v": "2"
+                              },
+                              {
+                                "t": "int",
+                                "v": "3"
+                              }
+                            ]
+                          }
+                        ]
+                      ]
+                    }
+                  ]
+                }
+              ],
+              [
+                {
+                  "t": "str",
+                  "v": "c"
+                },
+                {
+                  "t": "map",
+                  "v": [
+                    [
+                      {
+                        "t": "str",
+                        "v": "d"
+                      },
+                      {
+                        "t": "str",
+                        "v": "e"
+                      }
+                    ]
+                  ]
+                }
+              ]
+            ]
+          }
+        ],
+        [
+          {
+            "t": "str",
+            "v": "json_style"
+          },
+          {
+            "t": "map",
+            "v": [
+              [
+                {
+                  "t": "str",
+                  "v": "a"
+                },
+                {
+                  "t": "int",
+                  "v": "1"
+                }
+              ],
+              [
+                {
+                  "t": "str",
+                  "v": "b"
+                },
+                {
+                  "t": "seq",
+                  "v": [
+                    {
+                      "t": "bool",
+                      "v": true
+                    },
+                    {
+                      "t": "null"
+                    },
+                    {
+                      "t": "str",
+                      "v": "x"
+                    }
+                  ]
+                }
+              ]
+            ]
+          }
+        ],
+        [
+          {
+            "t": "str",
+            "v": "no_value"
+          },
+          {
+            "t": "map",
+            "v": [
+              [
+                {
+                  "t": "str",
+                  "v": "a"
+                },
+                {
+                  "t": "null"
+                }
+              ],
+              [
+                {
+                  "t": "str",
+                  "v": "b"
+                },
+                {
+                  "t": "null"
+                }
+              ],
+              [
+                {
+                  "t": "str",
+                  "v": "c"
+                },
+                {
+                  "t": "int",
+                  "v": "1"
+                }
+              ]
+            ]
+          }
+        ],
+        [
+          {
+            "t": "str",
+            "v": "adjacent"
+          },
+          {
+            "t": "map",
+            "v": [
+              [
+                {
+                  "t": "str",
+                  "v": "a:1"
+                },
+                {
+                  "t": "null"
+                }
+              ],
+              [
+                {
+                  "t": "str",
+                  "v": "b"
+                },
+                {
+                  "t": "int",
+                  "v": "2"
+                }
+              ]
+            ]
+          }
+        ]
+      ]
+    }
+  },
+  {
+    "name": "top-level sequence",
+    "yaml": "- 1\n- two\n- [3]\n- four: 4\n  five: 5\n- - nested\n",
+    "value": {
+      "t": "seq",
+      "v": [
+        {
+          "t": "int",
+          "v": "1"
+        },
+        {
+          "t": "str",
+          "v": "two"
+        },
+        {
+          "t": "seq",
+          "v": [
+            {
+              "t": "int",
+              "v": "3"
+            }
+          ]
+        },
+        {
+          "t": "map",
+          "v": [
+            [
+              {
+                "t": "str",
+                "v": "four"
+              },
+              {
+                "t": "int",
+                "v": "4"
+              }
+            ],
+            [
+              {
+                "t": "str",
+                "v": "five"
+              },
+              {
+                "t": "int",
+                "v": "5"
+              }
+            ]
+          ]
+        },
+        {
+          "t": "seq",
+          "v": [
+            {
+              "t": "str",
+              "v": "nested"
+            }
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "name": "top-level scalar",
+    "yaml": "just some text\n",
+    "value": {
+      "t": "str",
+      "v": "just some text"
+    }
+  },
+  {
+    "name": "top-level flow",
+    "yaml": "[1, 2, {a: b}]\n",
+    "value": {
+      "t": "seq",
+      "v": [
+        {
+          "t": "int",
+          "v": "1"
+        },
+        {
+          "t": "int",
+          "v": "2"
+        },
+        {
+          "t": "map",
+          "v": [
+            [
+              {
+                "t": "str",
+                "v": "a"
+              },
+              {
+                "t": "str",
+                "v": "b"
+              }
+            ]
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "name": "document start and end markers",
+    "yaml": "%YAML 1.1\n---\na: 1\nb: 2\n...\n",
+    "value": {
+      "t": "map",
+      "v": [
+        [
+          {
+            "t": "str",
+            "v": "a"
+          },
+          {
+            "t": "int",
+            "v": "1"
+          }
+        ],
+        [
+          {
+            "t": "str",
+            "v": "b"
+          },
+          {
+            "t": "int",
+            "v": "2"
+          }
+        ]
+      ]
+    }
+  },
+  {
+    "name": "document start with content",
+    "yaml": "--- [1, 2]\n",
+    "value": {
+      "t": "seq",
+      "v": [
+        {
+          "t": "int",
+          "v": "1"
+        },
+        {
+          "t": "int",
+          "v": "2"
+        }
+      ]
+    }
+  },
+  {
+    "name": "empty document",
+    "yaml": "# nothing here\n",
+    "value": {
+      "t": "null"
+    }
+  },
+  {
+    "name": "explicit tags",
+    "yaml": "a: !!str 123\nb: !!float 3\nc: !!int \"42\"\nd: !!str yes\ne: !!bool \"no\"\nf: !!null \"\"\ng: ! 12\nh: [!!str 1, !!float 2]\ni: !!map {a: 1}\nj: !!seq [1]\nk: !!str\n",
+    "value": {
+      "t": "map",
+      "v": [
+        [
+          {
+            "t": "str",
+            "v": "a"
+          },
+          {
+            "t": "str",
+            "v": "123"
+          }
+        ],
+        [
+          {
+            "t": "str",
+            "v": "b"
+          },
+          {
+            "t": "float",
+            "v": "3.0"
+          }
+        ],
+        [
+          {
+            "t": "str",
+            "v": "c"
+          },
+          {
+            "t": "int",
+            "v": "42"
+          }
+        ],
+        [
+          {
+            "t": "str",
+            "v": "d"
+          },
+          {
+            "t": "str",
+            "v": "yes"
+          }
+        ],
+        [
+          {
+            "t": "str",
+            "v": "e"
+          },
+          {
+            "t": "bool",
+            "v": false
+          }
+        ],
+        [
+          {
+            "t": "str",
+            "v": "f"
+          },
+          {
+            "t": "null"
+          }
+        ],
+        [
+          {
+            "t": "str",
+            "v": "g"
+          },
+          {
+            "t": "int",
+            "v": "12"
+          }
+        ],
+        [
+          {
+            "t": "str",
+            "v": "h"
+          },
+          {
+            "t": "seq",
+            "v": [
+              {
+                "t": "str",
+                "v": "1"
+              },
+              {
+                "t": "float",
+                "v": "2.0"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "t": "str",
+            "v": "i"
+          },
+          {
+            "t": "map",
+            "v": [
+              [
+                {
+                  "t": "str",
+                  "v": "a"
+                },
+                {
+                  "t": "int",
+                  "v": "1"
+                }
+              ]
+            ]
+          }
+        ],
+        [
+          {
+            "t": "str",
+            "v": "j"
+          },
+          {
+            "t": "seq",
+            "v": [
+              {
+                "t": "int",
+                "v": "1"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "t": "str",
+            "v": "k"
+          },
+          {
+            "t": "str",
+            "v": ""
+          }
+        ]
+      ]
+    }
+  },
+  {
+    "name": "keys of other types",
+    "yaml": "3: three\n2.5: two and a half\nyes: affirmative\n~: nothing\n\"1\": text one\n",
+    "value": {
+      "t": "map",
+      "v": [
+        [
+          {
+            "t": "int",
+            "v": "3"
+          },
+          {
+            "t": "str",
+            "v": "three"
+          }
+        ],
+        [
+          {
+            "t": "float",
+            "v": "2.5"
+          },
+          {
+            "t": "str",
+            "v": "two and a half"
+          }
+        ],
+        [
+          {
+            "t": "bool",
+            "v": true
+          },
+          {
+            "t": "str",
+            "v": "affirmative"
+          }
+        ],
+        [
+          {
+            "t": "null"
+          },
+          {
+            "t": "str",
+            "v": "nothing"
+          }
+        ],
+        [
+          {
+            "t": "str",
+            "v": "1"
+          },
+          {
+            "t": "str",
+            "v": "text one"
+          }
+        ]
+      ]
+    }
+  },
+  {
+    "name": "duplicate keys, the last one wins",
+    "yaml": "a: 1\nb: 2\na: 3\n",
+    "value": {
+      "t": "map",
+      "v": [
+        [
+          {
+            "t": "str",
+            "v": "a"
+          },
+          {
+            "t": "int",
+            "v": "3"
+          }
+        ],
+        [
+          {
+            "t": "str",
+            "v": "b"
+          },
+          {
+            "t": "int",
+            "v": "2"
+          }
+        ]
+      ]
+    }
+  },
+  {
+    "name": "multi-line plain scalars",
+    "yaml": "description: this text\n  continues on the next line\n  and one more\nitems:\n  - first item\n    continued\n  - second\n",
+    "value": {
+      "t": "map",
+      "v": [
+        [
+          {
+            "t": "str",
+            "v": "description"
+          },
+          {
+            "t": "str",
+            "v": "this text continues on the next line and one more"
+          }
+        ],
+        [
+          {
+            "t": "str",
+            "v": "items"
+          },
+          {
+            "t": "seq",
+            "v": [
+              {
+                "t": "str",
+                "v": "first item continued"
+              },
+              {
+                "t": "str",
+                "v": "second"
+              }
+            ]
+          }
+        ]
+      ]
+    }
+  },
+  {
+    "name": "deep nesting",
+    "yaml": "a:\n  b:\n    c:\n      d:\n        - e:\n            f: 1\n          g: 2\n        - h\n      i: 3\n  j: 4\nk: 5\n",
+    "value": {
+      "t": "map",
+      "v": [
+        [
+          {
+            "t": "str",
+            "v": "a"
+          },
+          {
+            "t": "map",
+            "v": [
+              [
+                {
+                  "t": "str",
+                  "v": "b"
+                },
+                {
+                  "t": "map",
+                  "v": [
+                    [
+                      {
+                        "t": "str",
+                        "v": "c"
+                      },
+                      {
+                        "t": "map",
+                        "v": [
+                          [
+                            {
+                              "t": "str",
+                              "v": "d"
+                            },
+                            {
+                              "t": "seq",
+                              "v": [
+                                {
+                                  "t": "map",
+                                  "v": [
+                                    [
+                                      {
+                                        "t": "str",
+                                        "v": "e"
+                                      },
+                                      {
+                                        "t": "map",
+                                        "v": [
+                                          [
+                                            {
+                                              "t": "str",
+                                              "v": "f"
+                                            },
+                                            {
+                                              "t": "int",
+                                              "v": "1"
+                                            }
+                                          ]
+                                        ]
+                                      }
+                                    ],
+                                    [
+                                      {
+                                        "t": "str",
+                                        "v": "g"
+                                      },
+                                      {
+                                        "t": "int",
+                                        "v": "2"
+                                      }
+                                    ]
+                                  ]
+                                },
+                                {
+                                  "t": "str",
+                                  "v": "h"
+                                }
+                              ]
+                            }
+                          ],
+                          [
+                            {
+                              "t": "str",
+                              "v": "i"
+                            },
+                            {
+                              "t": "int",
+                              "v": "3"
+                            }
+                          ]
+                        ]
+                      }
+                    ]
+                  ]
+                }
+              ],
+              [
+                {
+                  "t": "str",
+                  "v": "j"
+                },
+                {
+                  "t": "int",
+                  "v": "4"
+                }
+              ]
+            ]
+          }
+        ],
+        [
+          {
+            "t": "str",
+            "v": "k"
+          },
+          {
+            "t": "int",
+            "v": "5"
+          }
+        ]
+      ]
+    }
+  },
+  {
+    "name": "indentation of four spaces and mixed widths",
+    "yaml": "robot:\n    base:\n        mass: 2.5\n        size: [0.3, 0.2, 0.1]\n    arm:\n      links:\n       - a\n       - b\n",
+    "value": {
+      "t": "map",
+      "v": [
+        [
+          {
+            "t": "str",
+            "v": "robot"
+          },
+          {
+            "t": "map",
+            "v": [
+              [
+                {
+                  "t": "str",
+                  "v": "base"
+                },
+                {
+                  "t": "map",
+                  "v": [
+                    [
+                      {
+                        "t": "str",
+                        "v": "mass"
+                      },
+                      {
+                        "t": "float",
+                        "v": "2.5"
+                      }
+                    ],
+                    [
+                      {
+                        "t": "str",
+                        "v": "size"
+                      },
+                      {
+                        "t": "seq",
+                        "v": [
+                          {
+                            "t": "float",
+                            "v": "0.3"
+                          },
+                          {
+                            "t": "float",
+                            "v": "0.2"
+                          },
+                          {
+                            "t": "float",
+                            "v": "0.1"
+                          }
+                        ]
+                      }
+                    ]
+                  ]
+                }
+              ],
+              [
+                {
+                  "t": "str",
+                  "v": "arm"
+                },
+                {
+                  "t": "map",
+                  "v": [
+                    [
+                      {
+                        "t": "str",
+                        "v": "links"
+                      },
+                      {
+                        "t": "seq",
+                        "v": [
+                          {
+                            "t": "str",
+                            "v": "a"
+                          },
+                          {
+                            "t": "str",
+                            "v": "b"
+                          }
+                        ]
+                      }
+                    ]
+                  ]
+                }
+              ]
+            ]
+          }
+        ]
+      ]
+    }
+  },
+  {
+    "name": "windows line endings and a byte order mark are read (written with LF here)",
+    "yaml": "a: 1\nb:\n  - 2\n",
+    "value": {
+      "t": "map",
+      "v": [
+        [
+          {
+            "t": "str",
+            "v": "a"
+          },
+          {
+            "t": "int",
+            "v": "1"
+          }
+        ],
+        [
+          {
+            "t": "str",
+            "v": "b"
+          },
+          {
+            "t": "seq",
+            "v": [
+              {
+                "t": "int",
+                "v": "2"
+              }
+            ]
+          }
+        ]
+      ]
+    }
+  },
+  {
+    "name": "strings that look special",
+    "yaml": "version: 1.10\noctal_like: 0o17\nhex_upper: 0X1F\nplus: +\ndash_text: -a\ndot: .\ndots: ...x\ntilde_text: ~x\nstar: \"*x\"\namp: \"&x\"\nquestion: ?x\npipe: \"|\"\npercent: 100%\nat: \"@home\"\ncomma: a, b\nbrackets: a[0]\n",
+    "value": {
+      "t": "map",
+      "v": [
+        [
+          {
+            "t": "str",
+            "v": "version"
+          },
+          {
+            "t": "float",
+            "v": "1.1"
+          }
+        ],
+        [
+          {
+            "t": "str",
+            "v": "octal_like"
+          },
+          {
+            "t": "str",
+            "v": "0o17"
+          }
+        ],
+        [
+          {
+            "t": "str",
+            "v": "hex_upper"
+          },
+          {
+            "t": "str",
+            "v": "0X1F"
+          }
+        ],
+        [
+          {
+            "t": "str",
+            "v": "plus"
+          },
+          {
+            "t": "str",
+            "v": "+"
+          }
+        ],
+        [
+          {
+            "t": "str",
+            "v": "dash_text"
+          },
+          {
+            "t": "str",
+            "v": "-a"
+          }
+        ],
+        [
+          {
+            "t": "str",
+            "v": "dot"
+          },
+          {
+            "t": "str",
+            "v": "."
+          }
+        ],
+        [
+          {
+            "t": "str",
+            "v": "dots"
+          },
+          {
+            "t": "str",
+            "v": "...x"
+          }
+        ],
+        [
+          {
+            "t": "str",
+            "v": "tilde_text"
+          },
+          {
+            "t": "str",
+            "v": "~x"
+          }
+        ],
+        [
+          {
+            "t": "str",
+            "v": "star"
+          },
+          {
+            "t": "str",
+            "v": "*x"
+          }
+        ],
+        [
+          {
+            "t": "str",
+            "v": "amp"
+          },
+          {
+            "t": "str",
+            "v": "&x"
+          }
+        ],
+        [
+          {
+            "t": "str",
+            "v": "question"
+          },
+          {
+            "t": "str",
+            "v": "?x"
+          }
+        ],
+        [
+          {
+            "t": "str",
+            "v": "pipe"
+          },
+          {
+            "t": "str",
+            "v": "|"
+          }
+        ],
+        [
+          {
+            "t": "str",
+            "v": "percent"
+          },
+          {
+            "t": "str",
+            "v": "100%"
+          }
+        ],
+        [
+          {
+            "t": "str",
+            "v": "at"
+          },
+          {
+            "t": "str",
+            "v": "@home"
+          }
+        ],
+        [
+          {
+            "t": "str",
+            "v": "comma"
+          },
+          {
+            "t": "str",
+            "v": "a, b"
+          }
+        ],
+        [
+          {
+            "t": "str",
+            "v": "brackets"
+          },
+          {
+            "t": "str",
+            "v": "a[0]"
+          }
+        ]
+      ]
+    }
+  },
+  {
+    "name": "sexagesimal and underscores",
+    "yaml": "a: 1:00\nb: 0:30\nc: 1_2_3\nd: 0x_ff\ne: 0b1_0\nf: 1_000.5\n",
+    "value": {
+      "t": "map",
+      "v": [
+        [
+          {
+            "t": "str",
+            "v": "a"
+          },
+          {
+            "t": "int",
+            "v": "60"
+          }
+        ],
+        [
+          {
+            "t": "str",
+            "v": "b"
+          },
+          {
+            "t": "str",
+            "v": "0:30"
+          }
+        ],
+        [
+          {
+            "t": "str",
+            "v": "c"
+          },
+          {
+            "t": "int",
+            "v": "123"
+          }
+        ],
+        [
+          {
+            "t": "str",
+            "v": "d"
+          },
+          {
+            "t": "int",
+            "v": "255"
+          }
+        ],
+        [
+          {
+            "t": "str",
+            "v": "e"
+          },
+          {
+            "t": "int",
+            "v": "2"
+          }
+        ],
+        [
+          {
+            "t": "str",
+            "v": "f"
+          },
+          {
+            "t": "float",
+            "v": "1000.5"
+          }
+        ]
+      ]
+    }
+  },
+  {
+    "name": "error: bad indentation of a mapping entry",
+    "yaml": "a:\n  b: 1\n c: 2\n",
+    "error": true
+  },
+  {
+    "name": "error: tab indentation",
+    "yaml": "a:\n\tb: 1\n",
+    "error": true
+  },
+  {
+    "name": "error: unclosed flow sequence",
+    "yaml": "a: [1, 2\n",
+    "error": true
+  },
+  {
+    "name": "error: unclosed quote",
+    "yaml": "a: \"abc\n",
+    "error": true
+  },
+  {
+    "name": "error: mapping value in a plain scalar",
+    "yaml": "a: b: c\n",
+    "error": true
+  },
+  {
+    "name": "error: unknown alias",
+    "yaml": "a: *nope\n",
+    "error": true
+  },
+  {
+    "name": "error: sequence item in a mapping",
+    "yaml": "a: 1\n- b\n",
+    "error": true
+  },
+  {
+    "name": "error: text after a flow collection",
+    "yaml": "a: [1] x\n",
+    "error": true
+  },
+  {
+    "name": "error: text after a quoted scalar",
+    "yaml": "a: \"x\" y\n",
+    "error": true
+  },
+  {
+    "name": "error: unknown escape",
+    "yaml": "a: \"\\q\"\n",
+    "error": true
+  },
+  {
+    "name": "error: mapping after a scalar document",
+    "yaml": "text\na: 1\n",
+    "error": true
+  },
+  {
+    "name": "error: empty key",
+    "yaml": "a: 1\n: b\n",
+    "error": true
+  },
+  {
+    "name": "error: sequence entry on the line of its key",
+    "yaml": "a: - b\n",
+    "error": true
+  },
+  {
+    "name": "error: lone dash as a value",
+    "yaml": "a: -\nb: 1\n",
+    "error": true
+  }
+]

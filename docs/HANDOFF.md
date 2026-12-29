@@ -305,8 +305,9 @@ taken.
   Firefox allows only 127.0.0.1, Safari none; `robot-studio studio` avoids
   this ([ros2.md](ros2.md#reaching-a-robot-from-the-live-site)).
 - No screen reader has been used on the page.
-- `xacro.load_yaml` is not implemented (no YAML reader); descriptions that
-  need it stop with a clear error.
+- `xacro.load_yaml` reads YAML with the project's own reader
+  (`src/core/yaml.js`), checked against PyYAML; the YAML features it refuses
+  are listed in [xacro.md](xacro.md#not-supported-honest-list).
 - Python comprehensions, lambda, f-strings and a few builtins are not
   supported in `${}` (list in [xacro.md](xacro.md)).
 - Mesh formats: STL, OBJ (without `.mtl` materials) and DAE only; glTF and

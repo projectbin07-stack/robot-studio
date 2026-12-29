@@ -102,6 +102,8 @@ jobs:
         run: |
           python scripts/xacro_golden.py
           git diff --exit-code -- tests/corpus/golden
+      - name: Regenerate the YAML reader's expected values with PyYAML and fail if they differ
+        run: python scripts/yaml_golden.py --check
       - name: Compare Robot Studio's expansion with the goldens
         run: |
           node --test tests/xacro-golden.test.js

@@ -1,0 +1,26 @@
+# Joint limits in the layout Universal Robots' description uses.
+joint_limits:
+  shoulder_pan:
+    # acceleration limits are not publicly available
+    has_acceleration_limits: false
+    has_effort_limits: true
+    has_position_limits: true
+    has_velocity_limits: true
+    max_effort: 150.0
+    max_position: !degrees  360.0
+    max_velocity: !degrees  180.0
+    min_position: !degrees -360.0
+  elbow_joint:
+    has_acceleration_limits: false
+    has_effort_limits: true
+    has_position_limits: true
+    has_velocity_limits: true
+    max_effort: 28.0
+    # limited to half the real range, to make planning with moveit work
+    max_position: !degrees  180.0
+    max_velocity: !radians pi
+    min_position: !degrees -180.0
+  wrist_1:
+    has_position_limits: false
+    max_effort: 12
+    max_velocity: !degrees 45*4

@@ -21,6 +21,17 @@ import {
 } from "./pyeval.js";
 import { PyDict, PyError, PyFunction, pyStr, truthy } from "./pyvalue.js";
 import { NameSpace, Table } from "./table.js";
+import { parseYaml, YamlError } from "../yaml.js";
+
+/** xacro's ConstructUnits: the factor to radians or metres for each YAML tag. */
+const YAML_UNITS = /** @type {Record<string, number>} */ ({
+  "!radians": 1.0,
+  "!degrees": Math.PI / 180.0,
+  "!meters": 1.0,
+  "!millimeters": 0.001,
+  "!foot": 0.3048,
+  "!inches": 0.0254,
+});
 
 /** @typedef {import("./dom.js").XElement} XElement */
 /** @typedef {import("./dom.js").XNode} XNode */
@@ -219,12 +230,7 @@ class Processor {
       for (const k of src.keys()) d.set(k, src.get(k) ?? null);
       return d;
     });
-    const loadYaml = new PyFunction("load_yaml", () => {
-      throw new PyError(
-        "NotImplementedError",
-        "xacro.load_yaml() is not supported by Robot Studio yet (no YAML reader); see docs/xacro.md",
-      );
-    });
+    const loadYaml = new PyFunction("load_yaml", (args) => this.loadYaml(pyStr(args[0] ?? "")));
     x.set("abs_filename", absFilename);
     x.set("dotify", dotify);
     x.set("load_yaml", loadYaml);
@@ -238,6 +244,54 @@ class Processor {
     b.set("load_yaml", deprecated("load_yaml", loadYaml));
     b.set("abs_filename", deprecated("abs_filename", absFilename));
     b.set("dotify", deprecated("dotify", dotify));
+  }
+
+  /**
+   * xacro.load_yaml(): the file's value with mappings as dicts whose keys
+   * are also attributes (`cfg.limits.upper`), as xacro's YamlDictWrapper.
+   * @param {string} spec
+   * @returns {PyValue}
+   */
+  loadYaml(spec) {
+    const file = this.absPath(spec);
+    const text = this.fs.readText(file);
+    if (text === null)
+      throw new PyError("XacroError", `load_yaml: no such file: ${file} (written as '${spec}')`);
+    if (!this.files.includes(file)) this.files.push(file);
+    /** @param {import("../yaml.js").YamlValue} v @returns {PyValue} */
+    const toPy = (v) => {
+      if (Array.isArray(v)) return v.map(toPy);
+      if (!(v instanceof Map)) return v;
+      const d = new DotDict();
+      for (const [k, x] of v) d.set(k, toPy(x));
+      return d;
+    };
+    try {
+      return toPy(parseYaml(text, { tag: (tag, s) => this.yamlUnit(tag, s) }));
+    } catch (e) {
+      if (e instanceof YamlError)
+        throw new PyError("XacroError", `cannot read ${file}: ${e.message}`);
+      throw e;
+    }
+  }
+
+  /**
+   * A scalar with one of xacro's unit tags: the text is an expression
+   * (`!degrees 45*2`, `!radians pi/2`) and the result is in radians or metres.
+   * @param {string} tag
+   * @param {string} text
+   * @returns {number}
+   */
+  yamlUnit(tag, text) {
+    const factor = YAML_UNITS[tag];
+    if (factor === undefined)
+      throw new PyError(
+        "XacroError",
+        `unknown YAML tag ${tag} (xacro knows ${Object.keys(YAML_UNITS).join(", ")})`,
+      );
+    const float = /** @type {PyValue} */ (this.globals.get("float"));
+    const value = evalExpression(text, new Table(null, this.globals, this.hooks));
+    return /** @type {number} */ (callValue(float, [value])) * factor;
   }
 
   /** @param {string} text */

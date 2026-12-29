@@ -1,0 +1,66 @@
+<?xml version="1.0"?>
+<robot name="load_yaml" xmlns:xacro="http://www.ros.org/wiki/xacro">
+  <xacro:property name="cfg" value="${xacro.load_yaml('config/robot.yaml')}"/>
+  <xacro:property name="limits_file" value="$(find demo_parts)/../../config/joint_limits.yaml"/>
+  <xacro:property name="limits" value="${xacro.load_yaml(limits_file)['joint_limits']}"/>
+
+  <!-- scalars with their types -->
+  <types name="${cfg.name}" dof="${cfg.dof}" dof2="${cfg.dof * 2}" payload="${cfg.payload_kg}"
+         half="${cfg.payload_kg / 2}" wrist="${cfg.continuous_wrist}" empty="${cfg.empty}"
+         sensors="${cfg.sensors}" hash="${cfg.calibration_hash}" serial="${cfg.serial}"
+         big="${cfg.big}" tolerance="${cfg.tolerance}" description="${cfg.description}"
+         numeric="${cfg[1]}" quoted="${cfg['quoted key']}"/>
+
+  <!-- dotted and indexed access, nested -->
+  <access a="${cfg.kinematics.shoulder.z}" b="${cfg['kinematics']['elbow']['roll']}"
+          c="${cfg.kinematics.shoulder.yaw}" d="${cfg.kinematics['shoulder'].roll}"
+          e="${cfg.mounting[1][2]}" f="${cfg.links[1].name}" g="${len(cfg.links)}"
+          h="${cfg.link_defaults.colour}" i="${'elbow' in cfg.kinematics}"
+          j="${'wrist' in cfg.kinematics}" k="${cfg.kinematics.elbow.x + cfg.kinematics.shoulder.z}"/>
+
+  <!-- unit tags -->
+  <units deg="${limits.shoulder_pan.max_position}" neg="${limits.shoulder_pan.min_position}"
+         rad="${limits.elbow_joint.max_velocity}" expr="${limits.wrist_1.max_velocity}"
+         mm="${cfg.links[0].length}" inch="${cfg.links[1].length}" mm2="${cfg.links[2].radius}"
+         mount="${cfg.mounting[1][2]}"/>
+
+  <!-- merge keys: the entry's own keys win -->
+  <xacro:macro name="arm_link" params="spec">
+    <link name="${spec.name}">
+      <visual>
+        <geometry>
+          <cylinder radius="${spec.radius}" length="${spec.length}"/>
+        </geometry>
+        <material name="${spec.name}_colour">
+          <color rgba="${spec.colour[0]} ${spec.colour[1]} ${spec.colour[2]} ${spec.colour[3]}"/>
+        </material>
+      </visual>
+      <inertial>
+        <mass value="${spec.mass}"/>
+      </inertial>
+    </link>
+  </xacro:macro>
+  <xacro:arm_link spec="${cfg.links[0]}"/>
+  <xacro:arm_link spec="${cfg.links[1]}"/>
+  <xacro:arm_link spec="${cfg.links[2]}"/>
+
+  <!-- limits read the way ur_description reads them -->
+  <xacro:macro name="limited_joint" params="name">
+    <xacro:property name="l" value="${limits[name]}"/>
+    <joint name="${name}" type="revolute">
+      <xacro:if value="${l.has_position_limits}">
+        <limit lower="${l.min_position}" upper="${l.max_position}" effort="${l.max_effort}" velocity="${l.max_velocity}"/>
+      </xacro:if>
+      <xacro:unless value="${l.has_position_limits}">
+        <limit effort="${l.max_effort}" velocity="${l.max_velocity}"/>
+      </xacro:unless>
+    </joint>
+  </xacro:macro>
+  <xacro:limited_joint name="shoulder_pan"/>
+  <xacro:limited_joint name="elbow_joint"/>
+  <xacro:limited_joint name="wrist_1"/>
+
+  <!-- dict methods still work on a loaded mapping -->
+  <methods keys="${list(cfg.kinematics.keys())}" get="${cfg.kinematics.get('nope', 'default')}"
+           n="${len(limits)}" names="${list(limits.keys())}" sorted="${python.sorted(cfg.kinematics.elbow.keys())}"/>
+</robot>
