@@ -1,0 +1,2 @@
+substring not found 
+when evaluating expression 'joint[:joint.index('-')]'

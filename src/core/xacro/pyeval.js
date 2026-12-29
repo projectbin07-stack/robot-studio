@@ -574,26 +574,166 @@ function method(obj, name) {
       if (typeof v !== "string") throw new PyError("TypeError", `must be str, not ${typeName(v)}`);
       return v;
     };
+    /** A width or a count. @param {PyValue} v @param {string} what */
+    const int = (v, what) => Number(asInt(v, what));
+    /** @param {PyValue | undefined} v */
+    const fill = (v) => {
+      if (v === undefined) return " ";
+      if ([...str(v)].length !== 1)
+        throw new PyError("TypeError", "The fill character must be exactly one character long");
+      return str(v);
+    };
+    /**
+     * Case rules and character classes beyond ASCII need Unicode tables this
+     * evaluator does not carry: such text is refused, not guessed.
+     * @param {string} what
+     */
+    const ascii = (what) => {
+      if (/[^\x00-\x7f]/.test(obj))
+        throw new PyError("ValueError", `str.${what}() of text that is not ASCII is not supported`);
+      return obj;
+    };
+    /** @param {string} what @param {RegExp} re */
+    const is = (what, re) => fn(what, 0, 0, () => re.test(ascii(what)));
+    /** A str or a tuple of str, as startswith and endswith take. @param {PyValue} v */
+    const affixes = (v) => {
+      if (v instanceof PyTuple) return v.items.map(str);
+      if (typeof v !== "string")
+        throw new PyError(
+          "TypeError",
+          `first arg must be str or a tuple of str, not ${typeName(v)}`,
+        );
+      return [v];
+    };
+    /** A position in the string, counted in characters as Python does. @param {number} at */
+    const position = (at) => BigInt(at < 0 ? -1 : [...obj.slice(0, at)].length);
+    /** @param {number} at */
+    const found = (at) => {
+      if (at < 0) throw new PyError("ValueError", "substring not found");
+      return position(at);
+    };
+    const size = [...obj].length;
     /** @type {Record<string, PyFunction>} */
     const methods = {
       upper: fn("upper", 0, 0, () => obj.toUpperCase()),
       lower: fn("lower", 0, 0, () => obj.toLowerCase()),
+      capitalize: fn("capitalize", 0, 0, () => {
+        const s = ascii("capitalize");
+        return s.slice(0, 1).toUpperCase() + s.slice(1).toLowerCase();
+      }),
+      title: fn("title", 0, 0, () =>
+        ascii("title")
+          .toLowerCase()
+          .replace(/(^|[^a-z])([a-z])/g, (_m, a, b) => a + b.toUpperCase()),
+      ),
+      swapcase: fn("swapcase", 0, 0, () =>
+        ascii("swapcase").replace(/[A-Za-z]/g, (c) =>
+          c === c.toUpperCase() ? c.toLowerCase() : c.toUpperCase(),
+        ),
+      ),
+      casefold: fn("casefold", 0, 0, () => ascii("casefold").toLowerCase()),
+      zfill: fn("zfill", 1, 1, (w) => {
+        const sign = obj[0] === "+" || obj[0] === "-" ? obj[0] : "";
+        return sign + "0".repeat(Math.max(0, int(w, "zfill") - size)) + obj.slice(sign.length);
+      }),
+      rjust: fn("rjust", 1, 2, (w, f) => fill(f).repeat(Math.max(0, int(w, "rjust") - size)) + obj),
+      ljust: fn("ljust", 1, 2, (w, f) => obj + fill(f).repeat(Math.max(0, int(w, "ljust") - size))),
+      center: fn("center", 1, 2, (w, f) => {
+        const width = int(w, "center");
+        const pad = Math.max(0, width - size);
+        // CPython puts the odd character on the left when the width is odd.
+        const left = Math.floor(pad / 2) + (pad & width & 1);
+        return fill(f).repeat(left) + obj + fill(f).repeat(pad - left);
+      }),
+      isascii: fn("isascii", 0, 0, () => !/[^\x00-\x7f]/.test(obj)),
+      isdigit: is("isdigit", /^[0-9]+$/),
+      isdecimal: is("isdecimal", /^[0-9]+$/),
+      isnumeric: is("isnumeric", /^[0-9]+$/),
+      isalpha: is("isalpha", /^[A-Za-z]+$/),
+      isalnum: is("isalnum", /^[A-Za-z0-9]+$/),
+      isspace: is("isspace", /^[\t-\r\x1c-\x20]+$/),
+      isupper: is("isupper", /^[^a-z]*[A-Z][^a-z]*$/),
+      islower: is("islower", /^[^A-Z]*[a-z][^A-Z]*$/),
+      isidentifier: is("isidentifier", /^[A-Za-z_][A-Za-z0-9_]*$/),
+      istitle: fn("istitle", 0, 0, () => {
+        let cased = false;
+        let any = false;
+        for (const c of ascii("istitle")) {
+          const upper = c >= "A" && c <= "Z";
+          const lower = c >= "a" && c <= "z";
+          if ((upper && cased) || (lower && !cased)) return false;
+          cased = upper || lower;
+          any = any || upper;
+        }
+        return any;
+      }),
+      removeprefix: fn("removeprefix", 1, 1, (p) =>
+        obj.startsWith(str(p)) ? obj.slice(str(p).length) : obj,
+      ),
+      removesuffix: fn("removesuffix", 1, 1, (p) =>
+        str(p) !== "" && obj.endsWith(str(p)) ? obj.slice(0, -str(p).length) : obj,
+      ),
+      expandtabs: fn("expandtabs", 0, 1, (n) => {
+        const tab = n === undefined ? 8 : int(n, "expandtabs");
+        let out = "";
+        let col = 0;
+        for (const c of obj) {
+          if (c === "\t") {
+            const pad = tab > 0 ? tab - (col % tab) : 0;
+            out += " ".repeat(pad);
+            col += pad;
+          } else {
+            out += c;
+            col = c === "\n" || c === "\r" ? 0 : col + 1;
+          }
+        }
+        return out;
+      }),
+      splitlines: fn("splitlines", 0, 1, (keep) => {
+        const out = [];
+        const re = /\r\n|[\n\r\v\f\x1c\x1d\x1e\x85\u2028\u2029]/g;
+        let from = 0;
+        for (const m of obj.matchAll(re)) {
+          const end = /** @type {number} */ (m.index) + m[0].length;
+          out.push(obj.slice(from, keep !== undefined && truthy(keep) ? end : m.index));
+          from = end;
+        }
+        if (from < obj.length) out.push(obj.slice(from));
+        return out;
+      }),
+      partition: fn("partition", 1, 1, (sep) => {
+        if (str(sep) === "") throw new PyError("ValueError", "empty separator");
+        const at = obj.indexOf(str(sep));
+        return new PyTuple(
+          at < 0 ? [obj, "", ""] : [obj.slice(0, at), str(sep), obj.slice(at + str(sep).length)],
+        );
+      }),
+      rpartition: fn("rpartition", 1, 1, (sep) => {
+        if (str(sep) === "") throw new PyError("ValueError", "empty separator");
+        const at = obj.lastIndexOf(str(sep));
+        return new PyTuple(
+          at < 0 ? ["", "", obj] : [obj.slice(0, at), str(sep), obj.slice(at + str(sep).length)],
+        );
+      }),
+      rsplit: fn("rsplit", 0, 2, (sep, max) => {
+        const limit = max === undefined || max === null ? -1 : int(max, "rsplit");
+        if (sep === undefined || sep === null) return splitWhitespace(obj, limit, true);
+        const s = str(sep);
+        if (s === "") throw new PyError("ValueError", "empty separator");
+        const parts = obj.split(s);
+        if (limit < 0 || parts.length <= limit + 1) return parts;
+        const keep = parts.length - limit;
+        return [parts.slice(0, keep).join(s), ...parts.slice(keep)];
+      }),
+      rfind: fn("rfind", 1, 1, (p) => position(obj.lastIndexOf(str(p)))),
+      index: fn("index", 1, 1, (p) => found(obj.indexOf(str(p)))),
+      rindex: fn("rindex", 1, 1, (p) => found(obj.lastIndexOf(str(p)))),
       strip: fn("strip", 0, 1, (c) => stripChars(obj, c, true, true)),
       lstrip: fn("lstrip", 0, 1, (c) => stripChars(obj, c, true, false)),
       rstrip: fn("rstrip", 0, 1, (c) => stripChars(obj, c, false, true)),
       split: fn("split", 0, 2, (sep, max) => {
         const limit = max === undefined || max === null ? -1 : Number(asInt(max, "split"));
-        if (sep === undefined || sep === null) {
-          const parts = obj
-            .trim()
-            .split(/\s+/)
-            .filter((x) => x !== "");
-          if (limit < 0 || parts.length <= limit + 1) return parts;
-          const head = parts.slice(0, limit);
-          let rest = obj.trimStart();
-          for (const h of head) rest = rest.slice(rest.indexOf(h) + h.length).trimStart();
-          return [...head, rest];
-        }
+        if (sep === undefined || sep === null) return splitWhitespace(obj, limit, false);
         const s = str(sep);
         if (s === "") throw new PyError("ValueError", "empty separator");
         const parts = obj.split(s);
@@ -601,11 +741,15 @@ function method(obj, name) {
         return [...parts.slice(0, limit), parts.slice(limit).join(s)];
       }),
       join: fn("join", 1, 1, (it) => iterate(it).map(str).join(obj)),
-      replace: fn("replace", 2, 2, (a, c) => obj.split(str(a)).join(str(c))),
-      startswith: fn("startswith", 1, 1, (p) => obj.startsWith(str(p))),
-      endswith: fn("endswith", 1, 1, (p) => obj.endsWith(str(p))),
-      find: fn("find", 1, 1, (p) => BigInt(obj.indexOf(str(p)))),
-      count: fn("count", 1, 1, (p) => BigInt(obj.split(str(p)).length - 1)),
+      replace: fn("replace", 2, 3, (a, c, n) =>
+        replaceCount(obj, str(a), str(c), n === undefined ? -1 : int(n, "replace")),
+      ),
+      startswith: fn("startswith", 1, 1, (p) => affixes(p).some((x) => obj.startsWith(x))),
+      endswith: fn("endswith", 1, 1, (p) => affixes(p).some((x) => obj.endsWith(x))),
+      find: fn("find", 1, 1, (p) => position(obj.indexOf(str(p)))),
+      count: fn("count", 1, 1, (p) =>
+        BigInt(str(p) === "" ? size + 1 : obj.split(str(p)).length - 1),
+      ),
       format: new PyFunction("format", (args, kw) => strFormat(obj, args, kw)),
     };
     const f = methods[name];
@@ -619,6 +763,15 @@ function method(obj, name) {
       });
     if (name === "count")
       return fn("count", 1, 1, (x) => BigInt(obj.filter((v) => pyEq(v, x)).length));
+  } else if (obj instanceof PyTuple) {
+    if (name === "index")
+      return fn("index", 1, 1, (x) => {
+        const k = obj.items.findIndex((v) => pyEq(v, x));
+        if (k < 0) throw new PyError("ValueError", "tuple.index(x): x not in tuple");
+        return BigInt(k);
+      });
+    if (name === "count")
+      return fn("count", 1, 1, (x) => BigInt(obj.items.filter((v) => pyEq(v, x)).length));
   } else if (obj instanceof PyDict) {
     if (name === "get")
       return fn("get", 1, 2, (k, d) =>
@@ -632,10 +785,67 @@ function method(obj, name) {
   throw new PyError("AttributeError", `'${typeName(obj)}' object has no attribute '${name}'`);
 }
 
+// What Python's str.split(), strip() and isspace() treat as whitespace. It is not
+// JavaScript's \s, which leaves out \x1c-\x1f and \x85 and takes \ufeff.
+const PY_SPACE =
+  "\\t-\\r\\x1c-\\x20\\x85\\xa0\\u1680\\u2000-\\u200a\\u2028\\u2029\\u202f\\u205f\\u3000";
+const PY_SPACE_CHAR = new RegExp(`[${PY_SPACE}]`);
+
+/**
+ * str.split() and str.rsplit() without a separator: runs of whitespace
+ * separate, and at most `limit` splits are made (all of them when negative).
+ * @param {string} s
+ * @param {number} limit
+ * @param {boolean} fromRight
+ */
+function splitWhitespace(s, limit, fromRight) {
+  const words = [...s.matchAll(new RegExp(`[^${PY_SPACE}]+`, "g"))];
+  if (limit < 0 || words.length <= limit) return words.map((m) => m[0]);
+  const at = (/** @type {number} */ k) => /** @type {number} */ (words[k].index);
+  if (!fromRight) {
+    // The rest keeps its own spacing, up to the end of the string.
+    return [...words.slice(0, limit).map((m) => m[0]), s.slice(at(limit))];
+  }
+  const first = words.length - limit;
+  const end = at(first - 1) + words[first - 1][0].length;
+  return [s.slice(0, end), ...words.slice(first).map((m) => m[0])];
+}
+
+/**
+ * str.replace with a count (all when negative). An empty `a` matches
+ * between every two characters, as in Python.
+ * @param {string} s @param {string} a @param {string} b @param {number} n
+ */
+function replaceCount(s, a, b, n) {
+  let out = "";
+  let done = 0;
+  if (a === "") {
+    const chars = [...s];
+    for (let i = 0; i <= chars.length; i++) {
+      if (n < 0 || done < n) {
+        out += b;
+        done++;
+      }
+      if (i < chars.length) out += chars[i];
+    }
+    return out;
+  }
+  let from = 0;
+  for (;;) {
+    const at = s.indexOf(a, from);
+    if (at < 0 || (n >= 0 && done >= n)) break;
+    out += s.slice(from, at) + b;
+    from = at + a.length;
+    done++;
+  }
+  return out + s.slice(from);
+}
+
 /** @param {string} s @param {PyValue} chars @param {boolean} left @param {boolean} right */
 function stripChars(s, chars, left, right) {
   const set = chars === undefined || chars === null ? null : String(chars);
-  const strip = (/** @type {string} */ c) => (set === null ? /\s/.test(c) : set.includes(c));
+  const strip = (/** @type {string} */ c) =>
+    set === null ? PY_SPACE_CHAR.test(c) : set.includes(c);
   let a = 0;
   let z = s.length;
   if (left) while (a < z && strip(s[a])) a++;

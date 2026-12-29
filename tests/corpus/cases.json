@@ -59,6 +59,10 @@
     "entry": "tests/corpus/features/percent_format.xacro"
   },
   {
+    "id": "feature-string-methods",
+    "entry": "tests/corpus/features/string_methods.xacro"
+  },
+  {
     "id": "error-bad-condition",
     "entry": "tests/corpus/features/errors/bad_condition.xacro"
   },
@@ -177,6 +181,10 @@
   {
     "id": "error-percent-not-a-number",
     "entry": "tests/corpus/features/errors/percent_not_a_number.xacro"
+  },
+  {
+    "id": "error-str-index-not-found",
+    "entry": "tests/corpus/features/errors/str_index_not_found.xacro"
   },
   {
     "id": "turtlebot3-burger",

@@ -1,0 +1,12 @@
+<?xml version="1.0" ?>
+<robot name="string_methods">
+  <link name="module_004"/>
+  <link name="module_027"/>
+  <names a="['left_wheel', 'joint']" b="left_wheel_link" c="('left', '_', 'wheel_joint')" d="left_wheel" e="left_wheel" f="wheel_joint" g="Left" h="Left Wheel Joint" i="left" j="left-wheel_joint" k="Left_Wheel_Joint"/>
+  <!-- alignment -->
+  <align a="    left|" b="left    |" c="===left===" d="07" e="-007" f="  left |" g="left"/>
+  <!-- questions about text -->
+  <tests a="True" b="True" c="True" d="True" e="True" f="True" g="False" h="5" i="10" j="4" k="2" l="True" m="True" n="True"/>
+  <!-- lists from text -->
+  <lists a="['base_link', 'camera_link', 'lidar_link', 'camera_optical_frame']" b="['camera_link', 'camera_optical_frame']" c="['base_link camera_link lidar_link', 'camera_optical_frame']" d="camera_link lidar_link camera_optical_frame" e="['a', 'b', 'c']" f="1" g="2"/>
+</robot>

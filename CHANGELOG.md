@@ -4,6 +4,49 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [1.4.0] - 2026-12-29
+
+Validation: software tests only; nothing here touches a robot.
+
+### Added
+
+- **The methods of `str` that were missing.** The official xacro runs
+  Python, so every string method works there; here only a dozen did. Now
+  also: `zfill`, `rjust`, `ljust`, `center`, `rsplit`, `splitlines`,
+  `partition`, `rpartition`, `rfind`, `index`, `rindex`, `capitalize`,
+  `title`, `swapcase`, `casefold`, `removeprefix`, `removesuffix`,
+  `expandtabs`, `isdigit`, `isdecimal`, `isnumeric`, `isalpha`, `isalnum`,
+  `isspace`, `isupper`, `islower`, `istitle`, `isidentifier`, `isascii`;
+  `replace` with a count, and `startswith` / `endswith` with a tuple.
+  So `'module_' + str(n).zfill(3)` and `joint.rsplit('_', 1)[0]` expand.
+- `count` and `index` on a tuple.
+
+### Fixed
+
+- `split()`, `strip()` and their relatives use Python's whitespace, not
+  JavaScript's (which differs for `\x1c`-`\x1f`, `\x85` and `\ufeff`), and
+  `split(None, n)` keeps the rest of the text as Python does.
+- `find` and `count` count characters, not UTF-16 units, and
+  `'abc'.count('')` is 4.
+- `repr` of text with characters that do not print (a no-break space, a
+  line separator) escapes them as Python does, so a list holding such text
+  is written the same.
+
+### Not supported
+
+- Case rules and character classes of text that is not ASCII
+  (`'é'.capitalize()`, `'١٢'.isdigit()`): refused with a message, because
+  they need Unicode tables that are not carried here.
+
+### Verification
+
+- A new corpus fixture of string methods expands to the same bytes as the
+  official xacro 2.1.1, and a new error case is rejected by both (58 cases).
+- 3,375 method calls are compared with Python in the test suite
+  (`scripts/str_golden.py`, regenerated and checked in CI): 3,277 identical
+  results or exceptions of the same type, 98 documented refusals, all for
+  text that is not ASCII.
+
 ## [1.3.0] - 2026-12-29
 
 Validation: software tests only; nothing here touches a robot.

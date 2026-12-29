@@ -1,0 +1,32 @@
+<?xml version="1.0"?>
+<robot name="string_methods" xmlns:xacro="http://www.ros.org/wiki/xacro">
+  <xacro:property name="side" value="left"/>
+  <xacro:property name="joint" value="left_wheel_joint"/>
+  <xacro:property name="frames" value="base_link camera_link lidar_link camera_optical_frame"/>
+
+  <!-- names built from parts: padding, joining, splitting at the last separator -->
+  <xacro:macro name="module" params="n">
+    <link name="${'module_' + str(n).zfill(3)}"/>
+  </xacro:macro>
+  <xacro:module n="4"/>
+  <xacro:module n="27"/>
+  <names a="${joint.rsplit('_', 1)}" b="${joint.rsplit('_', 1)[0] + '_link'}" c="${joint.partition('_')}"
+         d="${joint.rpartition('_')[0]}" e="${joint.removesuffix('_joint')}" f="${joint.removeprefix(side + '_')}"
+         g="${side.capitalize()}" h="${joint.replace('_', ' ').title()}" i="${side.upper().swapcase()}"
+         j="${joint.replace('_', '-', 1)}" k="${'_'.join(w.capitalize() for w in joint.split('_'))}"/>
+
+  <!-- alignment -->
+  <align a="${side.rjust(8) + '|'}" b="${side.ljust(8) + '|'}" c="${side.center(10, '=')}" d="${'7'.zfill(2)}"
+         e="${'-7'.zfill(4)}" f="${side.center(7) + '|'}" g="${side.rjust(2)}"/>
+
+  <!-- questions about text -->
+  <tests a="${'12'.isdigit()}" b="${side.isalpha()}" c="${joint.isidentifier()}" d="${side.islower()}"
+         e="${'Left Wheel'.istitle()}" f="${joint.startswith(('right', 'left'))}" g="${joint.endswith(('_link', '_frame'))}"
+         h="${joint.find('wheel')}" i="${joint.rfind('_')}" j="${joint.index('_')}" k="${joint.count('_')}"
+         l="${' '.isspace()}" m="${'x1'.isalnum()}" n="${side.isascii()}"/>
+
+  <!-- lists from text -->
+  <lists a="${frames.split()}" b="${[f for f in frames.split() if f.startswith('camera')]}"
+         c="${frames.rsplit(None, 1)}" d="${frames.split(None, 1)[1]}" e="${'a,b;c'.replace(';', ',').split(',')}"
+         f="${(side, 'right').index('right')}" g="${(side, side).count('left')}"/>
+</robot>
