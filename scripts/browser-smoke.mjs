@@ -46,13 +46,16 @@
 //                           that each focused control shows a focus outline
 //
 // Exit code 0 when the page reached "ready", showed the expected number of
-// links, drew something with WebGL and logged no console errors.
+// links, drew something with WebGL and logged no console errors; 75 when a check of a
+// remote site failed because a resource could not be fetched at all (see smoke-exit.js),
+// which the caller may retry; 1 for every other failure.
 
 import { spawn, spawnSync } from "node:child_process";
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { parseArgs } from "node:util";
+import { EXIT_NETWORK, exitCodeFor } from "./smoke-exit.js";
 
 const { values } = parseArgs({
   options: {
@@ -415,7 +418,11 @@ try {
   }
   problems.push(...builderProblems, ...simProblems);
   for (const p of problems) console.error(`FAIL: ${p}`);
-  exitCode = problems.length === 0 ? 0 : 1;
+  exitCode = exitCodeFor(values.url, problems, errors);
+  if (exitCode === EXIT_NETWORK)
+    console.error(
+      "The network failed while the page was loading (exit 75): this check can be run again.",
+    );
   ws.close();
 } catch (e) {
   console.error(e);
