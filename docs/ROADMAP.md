@@ -246,3 +246,4 @@ simulation and for the template form losing focus.
 - Done in 1.2.0: comprehensions, generator expressions and `lambda` in `${}`.
 - Done in 1.3.0: `%` formatting as Python does it (flags, width, precision,
   `%(key)s`), checked against Python.
+- Done in 1.4.0: the methods of `str` and `tuple`, checked against Python.

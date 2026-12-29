@@ -147,6 +147,8 @@ export function floatRepr(x) {
   return neg ? `-${s}` : s;
 }
 
+const NOT_PRINTABLE = /[\p{Zs}\p{Zl}\p{Zp}\p{Cc}\p{Cf}\p{Cs}\p{Co}\p{Cn}]/u;
+
 /** Python repr() of a str. @param {string} s */
 export function strRepr(s) {
   const q = s.includes("'") && !s.includes('"') ? '"' : "'";
@@ -159,7 +161,13 @@ export function strRepr(s) {
     else if (ch === "\r") out += "\\r";
     else if (ch === "\t") out += "\\t";
     else if (c < 0x20 || c === 0x7f) out += `\\x${c.toString(16).padStart(2, "0")}`;
-    else out += ch;
+    else if (c > 0x7f && NOT_PRINTABLE.test(ch)) {
+      // Python escapes what str.isprintable() rejects: separators other than the
+      // space, and control, format, surrogate, private and unassigned characters.
+      if (c < 0x100) out += `\\x${c.toString(16).padStart(2, "0")}`;
+      else if (c < 0x10000) out += `\\u${c.toString(16).padStart(4, "0")}`;
+      else out += `\\U${c.toString(16).padStart(8, "0")}`;
+    } else out += ch;
   }
   return out + q;
 }

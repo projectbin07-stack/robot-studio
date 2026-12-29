@@ -11,3 +11,4 @@ python/tests/fixtures/
 tests/fixtures/rosbridge/
 tests/fixtures/yaml/
 tests/fixtures/percent/
+tests/fixtures/strmethods/
