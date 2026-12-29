@@ -1,0 +1,2 @@
+%d format: a real number is required, not str 
+when evaluating expression ''link_%02d' % count'

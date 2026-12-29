@@ -433,98 +433,320 @@ export function unary(op, a) {
 }
 
 /**
+ * The exact decimal digits of a positive finite double, which always has a
+ * finite decimal expansion: x = 0.DIGITS x 10^point.
+ * @param {number} x
+ * @returns {{ digits: string, point: number }}
+ */
+function exactDecimal(x) {
+  const view = new DataView(new ArrayBuffer(8));
+  view.setFloat64(0, x);
+  const bits = view.getBigUint64(0);
+  const biased = Number((bits >> 52n) & 0x7ffn);
+  let m = bits & 0xfffffffffffffn;
+  let e = -1074;
+  if (biased !== 0) {
+    m |= 1n << 52n;
+    e = biased - 1075;
+  }
+  if (e >= 0) {
+    const s = (m << BigInt(e)).toString();
+    return { digits: s, point: s.length };
+  }
+  const s = (m * 5n ** BigInt(-e)).toString();
+  return { digits: s, point: s.length + e };
+}
+
+/**
+ * Keep the first `n` digits, rounding half to even on what is dropped.
+ * `carry` means the kept digits rolled over: the value is 1 followed by them.
+ * @param {string} digits
+ * @param {number} n
+ */
+function roundDigits(digits, n) {
+  const kept = digits.slice(0, n).padEnd(n, "0");
+  const rest = digits.slice(n);
+  const first = rest[0] ?? "0";
+  const odd = n > 0 && Number(kept[n - 1]) % 2 === 1;
+  const up = first > "5" || (first === "5" && (/[1-9]/.test(rest.slice(1)) || odd));
+  if (!up) return { digits: kept, carry: false };
+  const arr = kept.split("");
+  let k = n - 1;
+  while (k >= 0 && arr[k] === "9") arr[k--] = "0";
+  if (k < 0) return { digits: arr.join(""), carry: true };
+  arr[k] = String(Number(arr[k]) + 1);
+  return { digits: arr.join(""), carry: false };
+}
+
+/**
  * Round the exact decimal value of a double to `nd` fractional digits,
  * ties to even, as Python's round(x, n) and format(x, ".nf") do.
  * @param {number} x
- * @param {number} nd 0..20
+ * @param {number} nd
  * @returns {string}
  */
 export function fixedHalfEven(x, nd) {
   if (!Number.isFinite(x)) return floatRepr(x);
   const neg = x < 0 || Object.is(x, -0);
-  // toFixed(100) prints the exact binary value for any double that matters here.
-  const exact = Math.abs(x).toFixed(100);
-  const [ip, fp] = exact.split(".");
-  const keep = fp.slice(0, nd);
-  const rest = fp.slice(nd);
-  let digits = ip + keep;
-  const first = rest[0] ?? "0";
-  const tail = rest.slice(1);
-  const last = Number(digits[digits.length - 1]);
-  const up = first > "5" || (first === "5" && (/[1-9]/.test(tail) || last % 2 === 1));
-  if (up) {
-    let k = digits.length - 1;
-    const arr = digits.split("");
-    while (k >= 0) {
-      if (arr[k] === "9") {
-        arr[k] = "0";
-        k--;
-      } else {
-        arr[k] = String(Number(arr[k]) + 1);
-        break;
-      }
+  let d = "0".repeat(nd + 1);
+  if (x !== 0) {
+    let { digits, point } = exactDecimal(Math.abs(x));
+    if (point < 1) {
+      digits = "0".repeat(1 - point) + digits;
+      point = 1;
     }
-    digits = (k < 0 ? "1" : "") + arr.join("");
+    const r = roundDigits(digits, point + nd);
+    d = (r.carry ? "1" : "") + r.digits;
   }
-  const intLen = digits.length - nd;
-  const s = nd > 0 ? `${digits.slice(0, intLen)}.${digits.slice(intLen)}` : digits;
-  const clean = s.replace(/^0+(?=\d)/, "");
-  return neg ? `-${clean}` : clean;
+  const whole = d.length - nd;
+  const s = nd > 0 ? `${d.slice(0, whole)}.${d.slice(whole)}` : d;
+  return neg ? `-${s}` : s;
 }
 
 /**
- * Old-style "%" string formatting: %s %r %d %i %f %e %g with an optional
- * precision, and %%.
+ * The first p + 1 significant digits of a positive finite double, rounded
+ * half to even, and its decimal exponent.
+ * @param {number} x
+ * @param {number} p
+ */
+function sciDigits(x, p) {
+  const { digits, point } = exactDecimal(x);
+  const r = roundDigits(digits, p + 1);
+  return r.carry ? { d: `1${"0".repeat(p)}`, exp: point } : { d: r.digits, exp: point - 1 };
+}
+
+/** @param {number} exp */
+const expText = (exp) => `e${exp < 0 ? "-" : "+"}${String(Math.abs(exp)).padStart(2, "0")}`;
+
+/**
+ * Format with a precision and a type letter f, e or g, as Python's "%"
+ * does. `alt` is the "#" flag: always a decimal point, and trailing zeros
+ * kept for g.
+ * @param {number} x
+ * @param {number} p
+ * @param {string} type
+ * @param {boolean} [alt]
+ */
+export function formatFloat(x, p, type, alt = false) {
+  if (!Number.isFinite(x)) return floatRepr(x);
+  if (type === "f") return fixedHalfEven(x, p) + (alt && p === 0 ? "." : "");
+  const sign = x < 0 || Object.is(x, -0) ? "-" : "";
+  const ax = Math.abs(x);
+  if (type === "e") {
+    const { d, exp } = ax === 0 ? { d: "0".repeat(p + 1), exp: 0 } : sciDigits(ax, p);
+    return `${sign}${d[0]}${p > 0 ? `.${d.slice(1)}` : alt ? "." : ""}${expText(exp)}`;
+  }
+  // g: Python's general format
+  const P = p === 0 ? 1 : p;
+  const { d, exp } = ax === 0 ? { d: "0".repeat(P), exp: 0 } : sciDigits(ax, P - 1);
+  let mant;
+  let tail = "";
+  if (exp < -4 || exp >= P) {
+    mant = `${d[0]}.${d.slice(1)}`;
+    tail = expText(exp);
+  } else if (exp >= 0) mant = `${d.slice(0, exp + 1)}.${d.slice(exp + 1)}`;
+  else mant = `0.${"0".repeat(-exp - 1)}${d}`;
+  if (!alt) mant = mant.replace(/0+$/, "").replace(/\.$/, "");
+  return sign + mant + tail;
+}
+
+/** Python ascii(): repr() with every non-ASCII character escaped. @param {PyValue} v */
+function asciiRepr(v) {
+  let out = "";
+  for (const ch of pyRepr(v)) {
+    const c = /** @type {number} */ (ch.codePointAt(0));
+    if (c < 0x80) out += ch;
+    else if (c < 0x100) out += `\\x${c.toString(16).padStart(2, "0")}`;
+    else if (c < 0x10000) out += `\\u${c.toString(16).padStart(4, "0")}`;
+    else out += `\\U${c.toString(16).padStart(8, "0")}`;
+  }
+  return out;
+}
+
+/**
+ * Old-style "%" string formatting, the only formatting an expression in a
+ * xacro file can use (a "}" ends the expression, which rules out
+ * str.format fields). Follows CPython: %(key)s, the flags "-+ #0", a width
+ * and a precision (digits or "*"), and the conversions d i u o x X e E f F
+ * g G c s r a and %%.
  * @param {string} fmt
  * @param {PyValue} arg
  */
 function percentFormat(fmt, arg) {
   const args = arg instanceof PyTuple ? arg.items : [arg];
+  // CPython treats anything with item access, other than a tuple or a str,
+  // as a mapping: it may be used by key, and may be left unused.
+  const mapping = arg instanceof PyDict || Array.isArray(arg) ? arg : null;
   let k = 0;
-  const out = fmt.replace(/%(?:\.(\d+))?([srdifeg%])/g, (_m, prec, conv) => {
-    if (conv === "%") return "%";
-    if (k >= args.length) throw new PyError("TypeError", "not enough arguments for format string");
-    const v = args[k++];
-    if (conv === "s") return pyStr(v);
-    if (conv === "r") return pyRepr(v);
-    if (!isNumber(v))
+  // Once a value has been taken by key, none is left to take by position.
+  let keyed = false;
+  const next = () => {
+    if (keyed || k >= args.length)
+      throw new PyError("TypeError", "not enough arguments for format string");
+    return args[k++];
+  };
+  /** A "*" width or precision. */
+  const star = () => {
+    const v = next();
+    if (typeof v !== "bigint" && typeof v !== "boolean")
+      throw new PyError("TypeError", "* wants int");
+    return Number(v);
+  };
+  let out = "";
+  let i = 0;
+  while (i < fmt.length) {
+    const pct = fmt.indexOf("%", i);
+    if (pct < 0) {
+      out += fmt.slice(i);
+      break;
+    }
+    out += fmt.slice(i, pct);
+    i = pct + 1;
+    if (fmt[i] === "%") {
+      out += "%";
+      i++;
+      continue;
+    }
+    /** @type {PyValue | undefined} */
+    let v;
+    if (fmt[i] === "(") {
+      let depth = 1;
+      let j = i + 1;
+      for (; j < fmt.length && depth > 0; j++) {
+        if (fmt[j] === "(") depth++;
+        else if (fmt[j] === ")") depth--;
+      }
+      if (mapping === null) throw new PyError("TypeError", "format requires a mapping");
+      if (depth > 0) throw new PyError("ValueError", "incomplete format key");
+      if (!(mapping instanceof PyDict))
+        throw new PyError("TypeError", "list indices must be integers or slices, not str");
+      const key = fmt.slice(i + 1, j - 1);
+      v = mapping.get(key);
+      if (v === undefined) throw new PyError("KeyError", strRepr(key));
+      keyed = true;
+      i = j;
+    }
+    let left = false;
+    let plus = false;
+    let blank = false;
+    let alt = false;
+    let zero = false;
+    for (; i < fmt.length && "-+ #0".includes(fmt[i]); i++) {
+      if (fmt[i] === "-") left = true;
+      else if (fmt[i] === "+") plus = true;
+      else if (fmt[i] === " ") blank = true;
+      else if (fmt[i] === "#") alt = true;
+      else zero = true;
+    }
+    let width = 0;
+    if (fmt[i] === "*") {
+      width = star();
+      if (width < 0) {
+        left = true;
+        width = -width;
+      }
+      i++;
+    } else {
+      const m = /^\d*/.exec(fmt.slice(i));
+      const digits = m ? m[0] : "";
+      width = Number(digits || 0);
+      i += digits.length;
+    }
+    /** @type {number | null} */
+    let prec = null;
+    if (fmt[i] === ".") {
+      i++;
+      if (fmt[i] === "*") {
+        prec = Math.max(0, star());
+        i++;
+      } else {
+        const m = /^\d*/.exec(fmt.slice(i));
+        const digits = m ? m[0] : "";
+        prec = Number(digits || 0);
+        i += digits.length;
+      }
+    }
+    if (width > 100_000 || (prec ?? 0) > 100_000)
+      throw new PyError("ValueError", "the width or precision is too big");
+    if (i < fmt.length && "hlL".includes(fmt[i])) i++;
+    if (i >= fmt.length) throw new PyError("ValueError", "incomplete format");
+    const c = fmt[i++];
+    if (v === undefined) v = next();
+    const lower = c.toLowerCase();
+    let sign = "";
+    let prefix = "";
+    let body;
+    let numeric = true;
+    if (c === "s" || c === "r" || c === "a") {
+      body = c === "s" ? pyStr(v) : c === "r" ? pyRepr(v) : asciiRepr(v);
+      if (prec !== null) body = [...body].slice(0, prec).join("");
+      numeric = false;
+    } else if (c === "c") {
+      if (typeof v === "string") {
+        if ([...v].length !== 1)
+          throw new PyError(
+            "TypeError",
+            `%c requires an int or a unicode character, not a string of length ${[...v].length}`,
+          );
+        body = v;
+      } else if (typeof v === "bigint" || typeof v === "boolean") {
+        const n = BigInt(v);
+        if (n < 0n || n > 0x10ffffn)
+          throw new PyError("OverflowError", "%c arg not in range(0x110000)");
+        body = String.fromCodePoint(Number(n));
+      } else
+        throw new PyError(
+          "TypeError",
+          `%c requires an int or a unicode character, not ${typeName(v)}`,
+        );
+      numeric = false;
+    } else if ("diu".includes(c) || "oxX".includes(c)) {
+      /** @type {bigint} */
+      let n;
+      if (typeof v === "bigint" || typeof v === "boolean") n = BigInt(v);
+      else if (typeof v === "number" && "diu".includes(c)) {
+        if (Number.isNaN(v)) throw new PyError("ValueError", "cannot convert float NaN to integer");
+        if (!Number.isFinite(v))
+          throw new PyError("OverflowError", "cannot convert float infinity to integer");
+        n = BigInt(Math.trunc(v));
+      } else if ("diu".includes(c))
+        throw new PyError(
+          "TypeError",
+          `%${c} format: a real number is required, not ${typeName(v)}`,
+        );
+      else
+        throw new PyError("TypeError", `%${c} format: an integer is required, not ${typeName(v)}`);
+      if (n < 0n) sign = "-";
+      const abs = n < 0n ? -n : n;
+      body = abs.toString(lower === "x" ? 16 : lower === "o" ? 8 : 10);
+      if (c === "X") body = body.toUpperCase();
+      if (prec !== null) body = body.padStart(prec, "0");
+      if (alt && lower !== "d" && lower !== "i" && lower !== "u") prefix = `0${c}`;
+    } else if ("efg".includes(lower)) {
+      if (!isNumber(v)) throw new PyError("TypeError", `must be real number, not ${typeName(v)}`);
+      const x = toFloat(v);
+      if (typeof v === "bigint" && !Number.isFinite(x))
+        throw new PyError("OverflowError", "int too large to convert to float");
+      body = formatFloat(x, prec ?? 6, lower, alt);
+      if (body.startsWith("-")) {
+        sign = "-";
+        body = body.slice(1);
+      }
+      if (c !== lower) body = body.toUpperCase();
+    } else {
+      const code = /** @type {number} */ (c.codePointAt(0)).toString(16);
       throw new PyError(
-        "TypeError",
-        `%${conv} format: a real number is required, not ${typeName(v)}`,
+        "ValueError",
+        `unsupported format character '${c}' (0x${code}) at index ${i - 1}`,
       );
-    if (conv === "d" || conv === "i")
-      return (typeof num(v) === "bigint" ? num(v) : BigInt(Math.trunc(Number(num(v))))).toString();
-    const p = prec === undefined ? 6 : Number(prec);
-    return formatFloat(toFloat(v), p, conv);
-  });
-  if (k < args.length)
+    }
+    if (numeric && sign === "") sign = plus ? "+" : blank ? " " : "";
+    const pad = Math.max(0, width - [...sign, ...prefix, ...body].length);
+    if (left) out += sign + prefix + body + " ".repeat(pad);
+    else if (numeric && zero) out += sign + prefix + "0".repeat(pad) + body;
+    else out += " ".repeat(pad) + sign + prefix + body;
+  }
+  if (k < args.length && mapping === null)
     throw new PyError("TypeError", "not all arguments converted during string formatting");
   return out;
-}
-
-/**
- * Format with a precision and a type letter f, e or g.
- * @param {number} x
- * @param {number} p
- * @param {string} type
- */
-export function formatFloat(x, p, type) {
-  if (type === "f") return fixedHalfEven(x, p);
-  if (type === "e") {
-    const s = x.toExponential(p);
-    return s.replace(/e([+-])(\d)$/, "e$10$2");
-  }
-  // g: Python's general format
-  const P = p === 0 ? 1 : p;
-  if (x === 0) return "0";
-  const exp = Math.floor(Math.log10(Math.abs(Number(x.toExponential(P - 1)))));
-  let s;
-  if (exp < -4 || exp >= P) {
-    s = x.toExponential(P - 1).replace(/\.?0+e/, "e");
-    s = s.replace(/e([+-])(\d)$/, "e$10$2");
-  } else {
-    s = fixedHalfEven(x, Math.max(0, P - 1 - exp));
-    if (s.includes(".")) s = s.replace(/\.?0+$/, "");
-  }
-  return s;
 }

@@ -4,6 +4,41 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [1.3.0] - 2026-12-29
+
+Validation: software tests only; nothing here touches a robot.
+
+### Added
+
+- **`%` formatting as Python does it.** `'%s_link_%02d' % (prefix, i)`,
+  `'%8.3f' % x`, `'%-6d|' % n`, `'%+.2e' % v`, `'%x' % mask` and
+  `'%(lower).2f' % limits` now work: the flags `-`, `+`, space, `#` and
+  `0`, a width and a precision (digits or `*`), values by key from a
+  dictionary, and the conversions `d i u o x X e E f F g G c s r a`. Before,
+  only `%s %r %d %i %f %e %g` with an optional precision were understood,
+  and a width or a flag stopped the expansion with "not all arguments
+  converted". This is the only formatting a xacro file can use: the
+  official xacro ends an expression at the first `}`, which rules out
+  `str.format` fields and f-strings.
+
+### Fixed
+
+- Floats are rounded from their exact value, ties to even, in every form.
+  `'%.0e' % 2.5` gave `3e+00` (Python: `2e+00`), `'%.1e' % 0.125` gave
+  `1.3e-01` (`1.2e-01`), `'%.2f' % 1e22` failed to print the digits, and
+  `'%g' % -0.0` lost its sign.
+- A `%` format with a wrong or missing argument fails with Python's
+  exception type and message.
+
+### Verification
+
+- A new corpus fixture of `%` formats expands to the same bytes as the
+  official xacro 2.1.1, and two new error cases are rejected by both.
+- 2,000 random formats and arguments are compared with Python in the test
+  suite (`scripts/percent_golden.py`, regenerated and checked in CI);
+  120,000 more were compared with Python 3.11 before the release, with no
+  difference.
+
 ## [1.2.0] - 2026-12-29
 
 Validation: software tests only; nothing here touches a robot.

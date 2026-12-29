@@ -55,6 +55,10 @@
     "entry": "tests/corpus/features/comprehensions.xacro"
   },
   {
+    "id": "feature-percent-format",
+    "entry": "tests/corpus/features/percent_format.xacro"
+  },
+  {
     "id": "error-bad-condition",
     "entry": "tests/corpus/features/errors/bad_condition.xacro"
   },
@@ -165,6 +169,14 @@
   {
     "id": "error-lambda-arguments",
     "entry": "tests/corpus/features/errors/lambda_arguments.xacro"
+  },
+  {
+    "id": "error-percent-too-few",
+    "entry": "tests/corpus/features/errors/percent_too_few.xacro"
+  },
+  {
+    "id": "error-percent-not-a-number",
+    "entry": "tests/corpus/features/errors/percent_not_a_number.xacro"
   },
   {
     "id": "turtlebot3-burger",

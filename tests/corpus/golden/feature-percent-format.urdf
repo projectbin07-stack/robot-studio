@@ -1,0 +1,15 @@
+<?xml version="1.0" ?>
+<robot name="percent_format">
+  <link name="arm_link_01"/>
+  <link name="arm_link_12"/>
+  <names a="007" b="    7|" c="7    |" d="+7 -7" e=" 7" f="     arm|arm     |" g="ar" h="'arm' [1, 'a']" i="     7|7     |" j="RS" k="50%" l="-00.4"/>
+  <!-- numbers: fixed, exponent and general forms; precision; flags; ties round to even -->
+  <numbers a="0.449 0 0.4487989505" b="   0.449|0.449   |0000.449|+0.449" c="1.234568e+06 1.23e+06 1.234568E+06 2e+00" d="1.23457e+06 0.0001 1e-05 100000" e="1.23e+06 1234567.891 100. 1E-10" f="0 2 2 4" g="1.00 2.67 0.2" h="10000000000000000000000.00" i="-0.000000 -0.000000e+00 -0" j="3 -3 1" k="ff FF 0xff 10 0o10 00000005" l="007   007|" m="    3.1416|3.1416    |+0003.1416" o="0.1 0.10000000000000001" p=" 12.3%" q="0.000000" r="123456789012345678901234567890"/>
+  <!-- values by name from a dictionary -->
+  <keyed a="-1.57 to 1.57" b="028 N" c="-1.6e+00|   28|"/>
+  <!-- the usual use: fixed decimals in an origin -->
+  <joint name="arm_joint_07" type="revolute">
+    <origin rpy="1.570796 0 3.141593" xyz="0.4488 -0.4488 0.8976"/>
+    <limit effort="28" lower="-1.571" upper="1.571" velocity="1"/>
+  </joint>
+</robot>
