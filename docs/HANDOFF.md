@@ -308,7 +308,7 @@ taken.
 - `xacro.load_yaml` reads YAML with the project's own reader
   (`src/core/yaml.js`), checked against PyYAML; the YAML features it refuses
   are listed in [xacro.md](xacro.md#not-supported-honest-list).
-- Python comprehensions, lambda, f-strings and a few builtins are not
+- f-strings, set literals, starred arguments and a few builtins are not
   supported in `${}` (list in [xacro.md](xacro.md)).
 - Mesh formats: STL, OBJ (without `.mtl` materials) and DAE only; glTF and
   others show a placeholder and a finding.

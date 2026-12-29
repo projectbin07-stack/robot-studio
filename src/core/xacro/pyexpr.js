@@ -5,7 +5,7 @@
 // Grammar (precedence from low to high, after the Python reference,
 // https://docs.python.org/3/reference/expressions.html):
 //   exprlist   := test ("," test)* [","]                 tuple when a comma is present
-//   test       := or_test ["if" or_test "else" test]
+//   test       := or_test ["if" or_test "else" test] | "lambda" [params] ":" test
 //   or_test    := and_test ("or" and_test)*
 //   and_test   := not_test ("and" not_test)*
 //   not_test   := "not" not_test | comparison
@@ -19,9 +19,14 @@
 //   primary    := atom (call | subscript | "." NAME)*
 //   atom       := NAME | NUMBER | STRING+ | None | True | False
 //               | "(" [exprlist] ")" | "[" [test ("," test)* [","]] "]" | "{" [dict items] "}"
-// Everything else (lambda, comprehensions, walrus, starred arguments,
-// f-strings, bytes, complex numbers, ellipsis, statements) is rejected with
-// a SyntaxError naming the construct.
+//               | "[" test comp_for "]" | "(" test comp_for ")" | "{" test ":" test comp_for "}"
+//   comp_for   := ("for" targets "in" or_test ("if" or_test)*)+
+//   targets    := target ("," target)* [","] ; target := NAME | "(" targets ")" | "[" targets "]"
+//   params     := NAME ["=" test] ("," NAME ["=" test])*
+// A generator expression may also be the only argument of a call: sum(x for x in y).
+// Everything else (walrus, starred arguments and parameters, set
+// comprehensions, f-strings, bytes, complex numbers, ellipsis, statements)
+// is rejected with a SyntaxError naming the construct.
 
 import { PyError } from "./pyvalue.js";
 
@@ -44,8 +49,13 @@ import { PyError } from "./pyvalue.js";
  *   | { k: "bin", op: string, a: Node, b: Node }
  *   | { k: "cmp", first: Node, rest: [string, Node][] }
  *   | { k: "bool", op: "and" | "or", items: Node[] }
- *   | { k: "if", test: Node, body: Node, orelse: Node }} Node
+ *   | { k: "if", test: Node, body: Node, orelse: Node }
+ *   | { k: "comp", kind: "list" | "dict" | "gen", elt: Node, value: Node | null, clauses: CompClause[] }
+ *   | { k: "lambda", params: { name: string, def: Node | null }[], body: Node }} Node
  */
+
+/** What a comprehension's "for" binds: a name, or names to unpack into. @typedef {string | Target[]} Target */
+/** @typedef {{ target: Target, iter: Node, ifs: Node[] }} CompClause */
 
 const KEYWORDS = new Set([
   "and",
@@ -250,8 +260,7 @@ export function tokenize(src) {
 
 /** Constructs named when rejected. @type {Record<string, string>} */
 const REJECTED = {
-  lambda: "lambda expressions",
-  for: "comprehensions and generator expressions",
+  for: "for loops outside a comprehension",
   async: "async comprehensions",
   await: "await",
   yield: "yield",
@@ -308,7 +317,32 @@ export function parseExpression(src) {
 
   /** @returns {Node} */
   const test = () => {
-    if (isKw("lambda")) unexpected(peek());
+    if (isKw("lambda")) {
+      p++;
+      /** @type {{ name: string, def: Node | null }[]} */
+      const params = [];
+      while (!isOp(":")) {
+        if (isOp("*") || isOp("**"))
+          syntax("starred parameters are not supported in xacro expressions");
+        const t = peek();
+        if (t.t !== "name") unexpected(t);
+        p++;
+        /** @type {Node | null} */
+        let def = null;
+        if (isOp("=")) {
+          p++;
+          def = test();
+        } else if (params.some((q) => q.def !== null))
+          syntax("non-default argument follows default argument");
+        if (params.some((q) => q.name === t.v))
+          syntax(`duplicate argument '${t.v}' in function definition`);
+        params.push({ name: t.v, def });
+        if (!isOp(",")) break;
+        p++;
+      }
+      expectOp(":");
+      return { k: "lambda", params, body: test() };
+    }
     const body = orTest();
     if (isKw("if")) {
       p++;
@@ -319,6 +353,53 @@ export function parseExpression(src) {
       return { k: "if", test: cond, body, orelse };
     }
     return body;
+  };
+  /** @param {string | null} close the bracket that ends the list @returns {Target} */
+  const targets = (close) => {
+    /** @returns {Target} */
+    const one = () => {
+      if (isOp("(") || isOp("[")) {
+        const end = isOp("(") ? ")" : "]";
+        p++;
+        const inner = targets(end);
+        expectOp(end);
+        return inner;
+      }
+      const t = peek();
+      if (t.t !== "name") unexpected(t);
+      p++;
+      return t.v;
+    };
+    const first = one();
+    if (!isOp(",")) return first;
+    const items = [first];
+    while (isOp(",")) {
+      p++;
+      if (isKw("in") || (close !== null && isOp(close))) break;
+      items.push(one());
+    }
+    return items;
+  };
+  /** The "for ... in ... if ..." clauses after a comprehension's element. @returns {CompClause[]} */
+  const compClauses = () => {
+    /** @type {CompClause[]} */
+    const clauses = [];
+    while (isKw("for")) {
+      p++;
+      const target = targets(null);
+      if (!isKw("in")) syntax("expected 'in' after the names of a comprehension's 'for'");
+      p++;
+      const iter = orTest();
+      /** @type {Node[]} */
+      const ifs = [];
+      while (isKw("if")) {
+        p++;
+        ifs.push(orTest());
+      }
+      clauses.push({ target, iter, ifs });
+    }
+    if (isKw("async")) unexpected(peek());
+    return clauses;
   };
   /** @returns {Node} */
   const orTest = () => {
@@ -432,8 +513,20 @@ export function parseExpression(src) {
             kwargs.push([name, test()]);
           } else {
             if (kwargs.length > 0) syntax("positional argument follows keyword argument");
-            args.push(test());
-            if (isKw("for")) unexpected(peek());
+            const arg = test();
+            if (isKw("for")) {
+              if (args.length > 0)
+                syntax(
+                  "a generator expression must be in parentheses unless it is the only argument",
+                );
+              args.push({ k: "comp", kind: "gen", elt: arg, value: null, clauses: compClauses() });
+              if (!isOp(")"))
+                syntax(
+                  "a generator expression must be in parentheses unless it is the only argument",
+                );
+              break;
+            }
+            args.push(arg);
           }
           if (!isOp(",")) break;
           p++;
@@ -501,7 +594,11 @@ export function parseExpression(src) {
         return { k: "tuple", items: [] };
       }
       const first = test();
-      if (isKw("for")) unexpected(peek());
+      if (isKw("for")) {
+        const clauses = compClauses();
+        expectOp(")");
+        return { k: "comp", kind: "gen", elt: first, value: null, clauses };
+      }
       if (isOp(")")) {
         p++;
         return first;
@@ -522,7 +619,12 @@ export function parseExpression(src) {
       const items = [];
       while (!isOp("]")) {
         items.push(test());
-        if (isKw("for")) unexpected(peek());
+        if (isKw("for")) {
+          if (items.length > 1) unexpected(peek());
+          const clauses = compClauses();
+          expectOp("]");
+          return { k: "comp", kind: "list", elt: items[0], value: null, clauses };
+        }
         if (!isOp(",")) break;
         p++;
       }
@@ -538,10 +640,16 @@ export function parseExpression(src) {
       while (!isOp("}")) {
         if (isOp("**")) syntax("dict unpacking is not supported in xacro expressions");
         keys.push(test());
-        if (!isOp(":")) syntax("set literals are not supported in xacro expressions");
+        if (!isOp(":"))
+          syntax("set literals and set comprehensions are not supported in xacro expressions");
         p++;
         values.push(test());
-        if (isKw("for")) unexpected(peek());
+        if (isKw("for")) {
+          if (keys.length > 1) unexpected(peek());
+          const clauses = compClauses();
+          expectOp("}");
+          return { k: "comp", kind: "dict", elt: keys[0], value: values[0], clauses };
+        }
         if (!isOp(",")) break;
         p++;
       }

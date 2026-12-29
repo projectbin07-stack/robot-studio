@@ -1,0 +1,2 @@
+name 'undefined_name' is not defined 
+when evaluating expression '[x * undefined_name for x in [1, 2]]'

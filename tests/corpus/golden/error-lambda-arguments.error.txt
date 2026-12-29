@@ -1,0 +1,2 @@
+<lambda>() missing 1 required positional argument: 'b' 
+when evaluating expression '(lambda a, b: a + b)(1)'

@@ -1,0 +1,43 @@
+<?xml version="1.0"?>
+<robot name="comprehensions" xmlns:xacro="http://www.ros.org/wiki/xacro">
+  <xacro:property name="k" value="2"/>
+  <xacro:property name="xs" value="${[3, 1, 2]}"/>
+  <xacro:property name="names" value="${['base', 'arm', 'tool']}"/>
+  <xacro:property name="pairs" value="${[('a', 1.5), ('b', 0.5), ('c', 1.0)]}"/>
+  <xacro:property name="limits" value="${dict(shoulder=[-3.14, 3.14], elbow=[-1.57, 1.57])}"/>
+
+  <!-- list comprehensions: properties are visible in the body, filters, nesting, unpacking -->
+  <lists a="${[x * 2 for x in xs]}" b="${[x * k for x in xs]}" c="${[x for x in xs if x != 1]}"
+         d="${[x + y for x in xs for y in xs if x &lt; y]}" e="${[n + '_link' for n in names]}"
+         f="${[name + ':' + str(v) for name, v in pairs]}" g="${[i * v for i, (name, v) in python.enumerate(pairs)]}"
+         h="${[[r * c for c in range(1, 4)] for r in range(1, 3)]}" i="${[x for x in xs if x > 1 if x &lt; 3]}"
+         j="${[sin(x) for x in [0, pi / 2]]}" l="${[x if x > 1 else -x for x in xs]}"
+         m="${[c.upper() for c in 'abc']}" n="${[key for key in limits]}"
+         o="${[v[1] - v[0] for v in limits.values()]}" p="${len([x for x in range(100) if x % 7 == 0])}"
+         q="${[x for x in []]}" r="${[(x, x ** 2) for x in xs]}"/>
+
+  <!-- generator expressions as the argument of a function -->
+  <generators sum="${python.sum(x * k for x in xs)}" join="${' '.join(str(x) for x in xs)}"
+              max="${max(v for name, v in pairs)}" any="${python.any(x > 2 for x in xs)}"
+              all="${python.all(x > 2 for x in xs)}" list="${list(x + 1 for x in xs)}"
+              tuple="${python.tuple(x for x in xs)}" sorted="${python.sorted(x * -1 for x in xs)}"
+              paren="${python.sum((x for x in xs), 10)}" rpy="${' '.join(str(round(a, 3)) for a in [0, pi / 2, pi])}"
+              dict="${dict((name, v * 2) for name, v in pairs)}"/>
+
+  <!-- lambda: called directly, as a key, with defaults, and closing over a property -->
+  <lambdas call="${(lambda q: q * k)(3)}" none="${(lambda: 7)()}" two="${(lambda a, b: a - b)(5, 2)}"
+           default="${(lambda a, b=10: a + b)(1)}" keyword="${(lambda a, b=10: a + b)(1, b=2)}"
+           sort="${python.sorted(xs, key=lambda q: -q)}" pairs="${python.sorted(pairs, key=lambda p: p[1])}"
+           reverse="${python.sorted(xs, reverse=True)}" max="${max(pairs, key=lambda p: p[1])}"
+           min="${min(names, key=len)}" map="${list(map(lambda q: q + 0.5, xs))}"
+           nested="${(lambda f: f(f(2)))(lambda q: q * q)}" cond="${(lambda q: 'big' if q > 2 else 'small')(3)}"
+           comp="${[(lambda q: q + k)(x) for x in xs]}" closure="${[f(10) for f in [lambda q, n=n: q + n for n in xs]]}"/>
+
+  <!-- inside a macro, parameters are visible too -->
+  <xacro:macro name="wheel_row" params="prefix count spacing">
+    <row names="${[prefix + '_wheel_' + str(i) for i in range(count)]}"
+         offsets="${[round((i - (count - 1) / 2) * spacing, 4) for i in range(count)]}"
+         xyz="${' '.join(str(o) for o in [spacing * count, 0, 0])}"/>
+  </xacro:macro>
+  <xacro:wheel_row prefix="left" count="3" spacing="0.12"/>
+</robot>

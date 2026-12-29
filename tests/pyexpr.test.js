@@ -294,10 +294,22 @@ test("builtins and math functions exposed by xacro", () => {
 
 test("anything outside the grammar is rejected, never executed", () => {
   const rejected = [
-    ["(lambda q: q)(1)", /lambda expressions are not supported/],
-    ["[x for x in [1]]", /comprehensions/],
-    ["(x for x in [1])", /comprehensions/],
-    ["{k: 1 for k in 'a'}", /comprehensions/],
+    ["x for x in [1]", /for loops outside a comprehension/],
+    ["[x async for x in [1]]", /async/],
+    ["{x for x in [1]}", /set literals and set comprehensions/],
+    ["[x, y for x in [1]]", /for loops outside a comprehension/],
+    ["{1: 2, 3: 4 for x in [1]}", /for loops outside a comprehension/],
+    ["sum(x for x in [1], 2)", /generator expression must be in parentheses/],
+    ["sum(1, x for x in [1])", /generator expression must be in parentheses/],
+    ["[x for x [1]]", /expected 'in'/],
+    ["[x for 1 in [1]]", /unexpected '1'/],
+    ["lambda *a: a", /starred parameters/],
+    ["lambda **k: k", /starred parameters/],
+    ["lambda a=1, b: a", /non-default argument follows default/],
+    ["lambda a, a: a", /duplicate argument 'a'/],
+    ["lambda a b: a", /unexpected 'b'/],
+    ["[__x for __x in [1]]", /invalid name/],
+    ["(lambda __q: 1)(1)", /invalid name/],
     ["(y := 1)", /assignment expressions/],
     ["__import__('os')", /invalid name/],
     ["().__class__", /invalid name/],
@@ -387,4 +399,108 @@ test("value helpers", () => {
   assert.equal(binary("+", new PyTuple([1n]), new PyTuple([2n])) instanceof PyTuple, true);
   assert.equal(unary("-", true), -1n);
   assert.equal(unary("-", 1.5), -1.5);
+});
+
+test("comprehensions: lists, dicts, generators, filters, nesting and unpacking", () => {
+  const cases = /** @type {[string, string][]} */ ([
+    ["[x * 2 for x in [1, 2, 3]]", "[2, 4, 6]"],
+    ["[x for x in range(6) if x % 2 if x > 1]", "[3, 5]"],
+    ["[(x, y) for x in [1, 2] for y in 'ab']", "[(1, 'a'), (1, 'b'), (2, 'a'), (2, 'b')]"],
+    ["[y for x in [[1, 2], [3]] for y in x]", "[1, 2, 3]"],
+    ["[a + b for a, b in [(1, 2), (3, 4)]]", "[3, 7]"],
+    ["[a + b + c for a, (b, c) in [(1, (2, 3))]]", "[6]"],
+    ["[a + b for (a, b) in [[1, 2]]]", "[3]"],
+    ["[a + b for [a, b] in [[1, 2]]]", "[3]"],
+    ["[a for a, in [(1,), (2,)]]", "[1, 2]"],
+    ["[k + v for k, v in dict(a='x').items()]", "['ax']"],
+    ["[c for c in 'ab']", "['a', 'b']"],
+    ["[[j for j in range(i)] for i in range(3)]", "[[], [0], [0, 1]]"],
+    ["{k: v * 2 for k, v in [('a', 1), ('b', 2)]}", "{'a': 2, 'b': 4}"],
+    ["{x: x for x in [1, 1, 2]}", "{1: 1, 2: 2}"],
+    ["(x for x in [1, 2])", "[1, 2]"],
+    ["list(x + 1 for x in (1, 2))", "[2, 3]"],
+    ["' '.join(str(x) for x in [1, 2.5])", "1 2.5"],
+    ["max(x * x for x in [-3, 2])", "9"],
+    ["[x if x else None for x in [0, 1]]", "[None, 1]"],
+    // The first iterable is evaluated outside the comprehension, the rest inside.
+    ["[x for x in [[1, 2]] for x in x]", "[1, 2]"],
+    ["[x for x in []]", "[]"],
+  ]);
+  for (const [src, want] of cases) assert.equal(py(src), want, src);
+  // Names of the enclosing scope are visible; the loop names do not leak.
+  assert.equal(py("[x * k for x in xs]", { k: 3n, xs: [1n, 2n] }), "[3, 6]");
+  assert.throws(() => py("[x for x in [1]] + [x]"), /name 'x' is not defined/);
+  assert.throws(() => py("[a for a, b in [1]]"), /cannot unpack non-iterable int object/);
+  assert.throws(
+    () => py("[a for a, b in [(1,)]]"),
+    /not enough values to unpack \(expected 2, got 1\)/,
+  );
+  assert.throws(() => py("[a for a, b in ['abc']]"), /too many values to unpack \(expected 2\)/);
+  assert.throws(() => py("[x for x in 5]"), /'int' object is not iterable/);
+});
+
+test("lambda: arguments, defaults, closures, and as a key", () => {
+  const cases = /** @type {[string, string][]} */ ([
+    ["(lambda: 1)()", "1"],
+    ["(lambda a: a * 2)(4)", "8"],
+    ["(lambda a, b=2, c=3: a + b + c)(1)", "6"],
+    ["(lambda a, b=2, c=3: a + b + c)(1, c=10)", "13"],
+    ["(lambda a, b: a - b)(b=1, a=5)", "4"],
+    ["(lambda a,: a)(1)", "1"],
+    ["(lambda f: f(f(3)))(lambda q: q + 1)", "5"],
+    ["(lambda a: lambda b: a + b)(1)(2)", "3"],
+    ["[f(1) for f in [lambda q, n=n: q * n for n in [2, 3]]]", "[2, 3]"],
+    ["sorted([3, 1, 2], key=lambda q: -q)", "[3, 2, 1]"],
+    ["sorted(['bb', 'a', 'ccc'], key=len, reverse=True)", "['ccc', 'bb', 'a']"],
+    // Sorting is stable in both directions, as in Python.
+    [
+      "sorted([(1, 'a'), (0, 'b'), (1, 'c')], key=lambda p: p[0])",
+      "[(0, 'b'), (1, 'a'), (1, 'c')]",
+    ],
+    [
+      "sorted([(1, 'a'), (0, 'b'), (1, 'c')], key=lambda p: p[0], reverse=True)",
+      "[(1, 'a'), (1, 'c'), (0, 'b')]",
+    ],
+    ["sorted([2, 3, 1], reverse=1)", "[3, 2, 1]"],
+    ["max([(1, 'a'), (3, 'b'), (2, 'c')], key=lambda p: p[0])", "(3, 'b')"],
+    ["min('bb', 'a', 'ccc', key=len)", "a"],
+    ["max([1, -5, 3], key=python.abs)", "-5"],
+    ["list(map(lambda a, b: a + b, [1, 2], [10, 20]))", "[11, 22]"],
+    ["(lambda q: 'big' if q > 2 else 'small')(1)", "small"],
+  ]);
+  for (const [src, want] of cases) assert.equal(py(src), want, src);
+  assert.equal(py("(lambda q: q * k)(2)", { k: 5n }), "10");
+  // A default is evaluated once, where the lambda is written.
+  assert.equal(py("(lambda a=k: a)()", { k: 5n }), "5");
+  const errors = /** @type {[string, RegExp][]} */ ([
+    ["(lambda a: a)()", /<lambda>\(\) missing 1 required positional argument: 'a'/],
+    ["(lambda a, b: a)()", /missing 2 required positional arguments: 'a' and 'b'/],
+    ["(lambda a: a)(1, 2)", /takes 1 positional argument but 2 were given/],
+    ["(lambda a, b: a)(1, 2, 3)", /takes 2 positional arguments but 3 were given/],
+    ["(lambda: 1)(1)", /takes 0 positional arguments but 1 was given/],
+    ["(lambda a: a)(b=1)", /unexpected keyword argument 'b'/],
+    ["(lambda a: a)(1, a=2)", /multiple values for argument 'a'/],
+    ["sorted([1], cmp=1)", /'cmp' is an invalid keyword argument for sort\(\)/],
+    ["sorted([1], [2])", /sorted expected 1 argument, got 2/],
+    ["max([1], default=0)", /unexpected keyword argument 'default'/],
+    ["sorted([1, 'a'])", /'<' not supported between instances/],
+    ["sorted([1, 2], key=3)", /'int' object is not callable/],
+  ]);
+  for (const [src, re] of errors) assert.throws(() => py(src), re, src);
+});
+
+test("an expression cannot hang or overflow the page", () => {
+  // Endless recursion stops as Python's does.
+  assert.throws(
+    () => py("(lambda f: f(f))(lambda f: f(f))"),
+    /RecursionError: maximum recursion depth/,
+  );
+  // A comprehension over a product of ranges stops at the work limit.
+  assert.throws(
+    () => py("[0 for a in range(100000) for b in range(100000)]"),
+    /MemoryError: the expression does too much work/,
+  );
+  // The count starts again with each expression: after the failure above
+  // (which left nothing to spend) an ordinary comprehension still works.
+  assert.equal(py("len([0 for a in range(100) for b in range(100)])"), "10000");
 });

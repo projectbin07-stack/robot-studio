@@ -156,13 +156,21 @@ const mathToInt = (name, f) =>
   fn(name, 1, 1, (x) => (typeof x === "bigint" ? x : floatToInt(f(asFloat(x, name)))));
 
 /** @param {PyValue[]} args @param {string} name */
-function minMax(args, name) {
+function minMax(args, name, kwargs = new Map()) {
+  for (const k of kwargs.keys())
+    if (k !== "key")
+      throw new PyError("TypeError", `${name}() got an unexpected keyword argument '${k}'`);
+  const key = kwargs.get("key") ?? null;
+  /** @param {PyValue} x */
+  const keyOf = (x) => (key === null ? x : callValue(key, [x]));
   const items = args.length === 1 ? iterate(args[0]) : args;
   if (items.length === 0) throw new PyError("ValueError", `${name}() iterable argument is empty`);
   let best = items[0];
+  let bestKey = keyOf(best);
   for (const x of items.slice(1)) {
-    const c = pyCompare(x, best, name === "min" ? "<" : ">");
-    if (name === "min" ? c < 0 : c > 0) best = x;
+    const k = keyOf(x);
+    const c = pyCompare(k, bestKey, name === "min" ? "<" : ">");
+    if (name === "min" ? c < 0 : c > 0) [best, bestKey] = [x, k];
   }
   return best;
 }
@@ -318,11 +326,23 @@ export function makeBuiltins(hooks) {
     "bool",
     fn("bool", 0, 1, (x) => (x === undefined ? false : truthy(x))),
   );
-  b.set("min", new PyFunction("min", (args) => minMax(args, "min")));
-  b.set("max", new PyFunction("max", (args) => minMax(args, "max")));
+  b.set("min", new PyFunction("min", (args, kwargs) => minMax(args, "min", kwargs)));
+  b.set("max", new PyFunction("max", (args, kwargs) => minMax(args, "max", kwargs)));
   b.set("round", fn("round", 1, 2, pyRound));
 
-  const sorted = fn("sorted", 1, 1, (x) => iterate(x).sort((p, q) => pyCompare(p, q, "<") || 0));
+  const sorted = new PyFunction("sorted", (args, kwargs) => {
+    if (args.length !== 1)
+      throw new PyError("TypeError", `sorted expected 1 argument, got ${args.length}`);
+    for (const k of kwargs.keys())
+      if (k !== "key" && k !== "reverse")
+        throw new PyError("TypeError", `'${k}' is an invalid keyword argument for sort()`);
+    const key = kwargs.get("key") ?? null;
+    const reverse = truthy(kwargs.get("reverse") ?? false);
+    const keyed = iterate(args[0]).map((v) => ({ v, k: key === null ? v : callValue(key, [v]) }));
+    // Array.prototype.sort is stable, like Python's; reverse keeps the order of equal items.
+    keyed.sort((p, q) => (reverse ? pyCompare(q.k, p.k, "<") : pyCompare(p.k, q.k, "<")) || 0);
+    return keyed.map((e) => e.v);
+  });
   const range = new PyFunction("range", (args) => {
     if (args.length < 1 || args.length > 3)
       throw new PyError("TypeError", `range expected 1 to 3 arguments, got ${args.length}`);
@@ -666,6 +686,53 @@ function checkName(name) {
   if (name.startsWith("__")) throw new PyError("XacroError", `Use of invalid name(s): ${name}`);
 }
 
+// Comprehensions and lambdas can loop, which nothing else in an expression
+// can: each loop step and each lambda call is counted, and nested lambda
+// calls are limited, so a model file cannot hang or crash the page.
+const WORK_LIMIT = 2_000_000;
+const DEPTH_LIMIT = 200;
+let work = WORK_LIMIT;
+let depth = 0;
+let nesting = 0;
+
+function spend() {
+  if (--work < 0)
+    throw new PyError(
+      "MemoryError",
+      `the expression does too much work (more than ${WORK_LIMIT} comprehension steps and lambda calls)`,
+    );
+}
+
+/**
+ * Binds a comprehension's names to one item, unpacking like Python.
+ * @param {import("./pyexpr.js").Target} target
+ * @param {PyValue} item
+ * @param {Map<string, PyValue>} vars
+ */
+function bind(target, item, vars) {
+  if (typeof target === "string") {
+    checkName(target);
+    vars.set(target, item);
+    return;
+  }
+  if (
+    !Array.isArray(item) &&
+    !(item instanceof PyTuple) &&
+    !(item instanceof PyDict) &&
+    typeof item !== "string"
+  )
+    throw new PyError("TypeError", `cannot unpack non-iterable ${typeName(item)} object`);
+  const items = iterate(item);
+  if (items.length < target.length)
+    throw new PyError(
+      "ValueError",
+      `not enough values to unpack (expected ${target.length}, got ${items.length})`,
+    );
+  if (items.length > target.length)
+    throw new PyError("ValueError", `too many values to unpack (expected ${target.length})`);
+  target.forEach((t, i) => bind(t, items[i], vars));
+}
+
 /**
  * Evaluate an expression AST.
  * @param {Node} node
@@ -690,6 +757,88 @@ export function evaluate(node, scope) {
       const d = new PyDict();
       node.keys.forEach((k, i) => d.set(evaluate(k, scope), evaluate(node.values[i], scope)));
       return d;
+    }
+    case "comp": {
+      // One scope for the whole comprehension; the first iterable is
+      // evaluated outside it, as in Python.
+      /** @type {Map<string, PyValue>} */
+      const vars = new Map();
+      /** @type {Scope} */
+      const inner = {
+        lookup: (name) => {
+          const v = vars.get(name);
+          return v === undefined ? scope.lookup(name) : v;
+        },
+      };
+      /** @type {PyValue[]} */
+      const out = [];
+      const d = new PyDict();
+      /** @param {number} i */
+      const run = (i) => {
+        if (i === node.clauses.length) {
+          if (node.kind === "dict")
+            d.set(evaluate(node.elt, inner), evaluate(/** @type {Node} */ (node.value), inner));
+          else out.push(evaluate(node.elt, inner));
+          return;
+        }
+        const c = node.clauses[i];
+        for (const item of iterate(evaluate(c.iter, i === 0 ? scope : inner))) {
+          spend();
+          bind(c.target, item, vars);
+          if (c.ifs.every((cond) => truthy(evaluate(cond, inner)))) run(i + 1);
+        }
+      };
+      run(0);
+      // A generator expression is evaluated at once and given as a list.
+      return node.kind === "dict" ? d : out;
+    }
+    case "lambda": {
+      const params = node.params.map((q) => {
+        checkName(q.name);
+        return { name: q.name, def: q.def === null ? undefined : evaluate(q.def, scope) };
+      });
+      return new PyFunction("<lambda>", (args, kwargs) => {
+        if (args.length > params.length)
+          throw new PyError(
+            "TypeError",
+            `<lambda>() takes ${params.length} positional argument${params.length === 1 ? "" : "s"} but ${args.length} ${args.length === 1 ? "was" : "were"} given`,
+          );
+        /** @type {Map<string, PyValue>} */
+        const vars = new Map();
+        args.forEach((a, i) => vars.set(params[i].name, a));
+        for (const [k, v] of kwargs) {
+          if (!params.some((q) => q.name === k))
+            throw new PyError("TypeError", `<lambda>() got an unexpected keyword argument '${k}'`);
+          if (vars.has(k))
+            throw new PyError("TypeError", `<lambda>() got multiple values for argument '${k}'`);
+          vars.set(k, v);
+        }
+        const missing = [];
+        for (const q of params) {
+          if (vars.has(q.name)) continue;
+          if (q.def === undefined) missing.push(`'${q.name}'`);
+          else vars.set(q.name, q.def);
+        }
+        if (missing.length > 0)
+          throw new PyError(
+            "TypeError",
+            `<lambda>() missing ${missing.length} required positional argument${missing.length === 1 ? "" : "s"}: ${missing.join(" and ")}`,
+          );
+        spend();
+        if (depth >= DEPTH_LIMIT)
+          throw new PyError("RecursionError", "maximum recursion depth exceeded");
+        depth++;
+        try {
+          return evaluate(node.body, {
+            lookup: (name) => {
+              const v = vars.get(name);
+              return v === undefined ? scope.lookup(name) : v;
+            },
+          });
+        } finally {
+          depth--;
+        }
+      });
     }
     case "attr": {
       checkName(node.name);
@@ -859,6 +1008,15 @@ function slice(obj, lo, hi, step) {
  * @param {string} src
  * @param {Scope} scope
  */
-export const evalExpression = (src, scope) => evaluate(parseExpression(src.trim()), scope);
+export const evalExpression = (src, scope) => {
+  const tree = parseExpression(src.trim());
+  if (nesting === 0) work = WORK_LIMIT;
+  nesting++;
+  try {
+    return evaluate(tree, scope);
+  } finally {
+    nesting--;
+  }
+};
 
 export { floatRepr };
