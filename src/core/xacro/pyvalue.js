@@ -396,6 +396,12 @@ export class PyDict {
       return nested("", () => `t(${k.items.map((x) => PyDict.keyPart(x)).join(",")})`);
     }
     if (k instanceof PySet && k.frozen) return PyDict.frozenKey(k);
+    // A slice is a key since Python 3.12, by its three parts.
+    if (k instanceof PySlice)
+      return nested(
+        "",
+        () => `l(${PyDict.keyPart(k.start)},${PyDict.keyPart(k.stop)},${PyDict.keyPart(k.step)})`,
+      );
     // A function or a class is a key as the object it is. The namespaces
     // (math, python, xacro and those of includes) are dicts to xacro.
     if (k instanceof PyFunction) {

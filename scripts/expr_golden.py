@@ -12,8 +12,25 @@ An expression is written as it stands inside ${...}, so it has no brace
 and no dollar sign. Several steps in one expression are a lambda that
 returns a list of them: [a.append(1), a][1] is the list after the append.
 
-Usage: python scripts/expr_golden.py            (writes expected.json)
-       python scripts/expr_golden.py --check    (fails if it would change)
+Python itself changes: since 3.12 sum() keeps the rounding of a sum of
+floats, a slice is a key, an int has is_integer(), and issubset() of what
+is not a set stops as soon as nothing is missing. Expressions whose result
+depends on that are in a list of their own, SINCE_312, and go to
+tests/fixtures/expr/python312.json. An older Python leaves that file as it
+is.
+
+Python 3.14 changed sum() once more: an int among the floats is added with
+its rounding kept too. Robot Studio follows 3.12, which continuous
+integration checks with, so those sums are in a third list, IN_312_313, and
+go to tests/fixtures/expr/python312-313.json, which only those two versions
+write or check. Their ints fit in 32 bits, so that Windows, where the int a
+sum adds at once is that short, agrees with Linux.
+
+What depends on the version in another way has no place here: where
+sorted() puts a nan.
+
+Usage: python scripts/expr_golden.py            (writes the files)
+       python scripts/expr_golden.py --check    (fails if one would change)
 """
 
 from __future__ import annotations
@@ -29,6 +46,8 @@ import xacro
 
 ROOT = Path(__file__).resolve().parent.parent
 EXPECTED = ROOT / "tests" / "fixtures" / "expr" / "expected.json"
+EXPECTED_312 = ROOT / "tests" / "fixtures" / "expr" / "python312.json"
+EXPECTED_312_313 = ROOT / "tests" / "fixtures" / "expr" / "python312-313.json"
 
 EXPRESSIONS = r"""
 # --- list methods that change the list
@@ -563,7 +582,6 @@ python.slice(1, 2) == (1, 2, None)
 (1, 2, 3)[python.slice(0, 2)]
 python.range(10)[python.slice(2, 8, 2)]
 [1, 2, 3][python.slice('a')]
-dict(a=1)[python.slice(1)]
 'abcdef'[::2]
 'abcdef'[::-1]
 'abcdef'[-2:]
@@ -1082,7 +1100,6 @@ python.sorted()
 python.sorted([1], [2])
 python.sorted([1], foo=1)
 python.sorted(5)
-python.sorted([float('nan'), 1, 0]) == [float('nan'), 1, 0]
 sorted([2, 1])
 python.min(3, 1, 2)
 python.min([3, 1, 2])
@@ -1423,9 +1440,6 @@ python.max(nan, 1)
 python.max(1, nan)
 python.min([nan, 1])
 python.min([1, nan])
-python.sorted([3.0, nan, 1.0])
-python.sorted([nan, 3.0, 1.0, 2.0])
-python.sorted([2.0, 3.0, 1.0, nan, 0.5])
 python.sum([nan, 1])
 python.str([nan, -nan, inf, -inf])
 python.bool(nan)
@@ -1574,6 +1588,46 @@ dict(a=1).keys().isdisjoint(dict(a=1).values())
 dict(a=1, b=2).keys().isdisjoint(dict(c=[]).values())
 dict(a=1).keys().isdisjoint('xyz')
 dict(a=1).keys().isdisjoint('xya')
+# --- where Python stops walking, so that what comes after is not hashed
+python.set([1]).intersection([1, []])
+python.set([1]).intersection([[], 1])
+python.set().intersection([[]])
+python.set().intersection([])
+python.set([1, 2]).intersection([1, 1, []])
+python.sorted(python.set([1, 2]).intersection([1, 2, []]))
+python.sorted(python.set([1, 2]).intersection([2, 1.0, True, []]))
+python.set([1]).intersection([1, []], [1])
+python.set([1]).intersection([1], [1, []])
+python.set([1]).intersection([1], [[], 1])
+python.set([1]).intersection([2], [[]])
+python.set([1]).intersection([True, []])
+python.set([1]).intersection((1, dict()))
+python.set(['a']).intersection('abc')
+python.set(['a']).intersection(dict(a=1, b=2))
+python.frozenset([1]).intersection([1, []])
+python.type(python.frozenset([1]).intersection([1, []]))
+(lambda s: [s.intersection_update([1, []]), s][1])(python.set([1]))
+(lambda s: [s.intersection_update([[], 1]), s][1])(python.set([1]))
+(lambda s: [s.intersection_update([2, 3], [[]]), s][1])(python.set([1]))
+python.set([1]).issubset([[], 1])
+python.set([1, 2]).issubset([1, 1, []])
+python.set().issubset([[]])
+python.set().issubset([])
+python.set().issubset('')
+python.set([1]).issubset(1)
+dict().pop([], 0)
+dict().pop(dict(), 0)
+dict().pop([])
+dict().pop(python.set(), None)
+dict().pop((1, []), 'no')
+dict(a=1).pop([], 0)
+dict(a=1).pop([])
+(lambda d: [d.pop('a'), d.pop([], 5), d])(dict(a=1))
+(lambda d: [d.clear(), d.pop([], 5)])(dict(a=1))
+xacro.dotify(dict()).pop([], 0)
+dict().get([], 0)
+dict().setdefault([], 0)
+[] in dict()
 # --- methods that take any number of arguments, and none by name
 python.set([1]).update(z=1)
 python.set([1]).union(z=1)
@@ -1726,7 +1780,6 @@ python.str(python.type(None))
 python.type(None) is python.type(None)
 python.set([dict().keys()])
 python.set([python.range(3)])
-python.set([python.slice(1)])
 python.len(python.set([python.range(3), python.range(0, 3), python.range(0, 3, 1)]))
 python.set([lambda: 1]) == python.set([lambda: 1])
 (lambda f: python.len(python.set([f, f])))(lambda: 1)
@@ -1952,9 +2005,141 @@ print('a')
 """
 
 
-def expressions() -> list[str]:
+# What Python gives since 3.12, and gave otherwise before.
+SINCE_312 = r"""
+# --- sum() of floats keeps what each addition rounds off
+python.sum([0.1] * 10)
+python.sum([0.1] * 10) == 1.0
+python.sum([0.1, 0.2, 0.3])
+python.sum([0.1, 0.2, 0.3]) == 0.6
+python.sum([0.1] * 10, 0.0)
+python.sum([0.1] * 10, 0.5)
+python.sum([0.1] * 10, 5)
+python.sum((0.1, 0.2, 0.3, 0.4))
+python.sum(v * 0.1 for v in python.range(10))
+python.sum([0.1 * v for v in python.range(1, 30)])
+python.sum([1e100, 1.0, -1e100])
+python.sum([1e16, 1.0, 1.0])
+python.sum([1e16, 1.0, 1.0, -1e16])
+python.sum([1.0, 1e-16, 1e-16, 1e-16, 1e-16])
+python.sum([1e-16, 1e-16, 1.0, -1.0])
+python.sum([0.7, 0.1, 0.2, -1.0])
+python.sum([3.75, -2.5, 1e-20, 1e22, -1e22])
+python.sum([pi, e, tau, -pi, -e])
+python.sum([1 / 3] * 3)
+python.sum([2 / 3] * 30)
+python.sum([0.01] * 100)
+python.sum([1e308, 1e308, -1e308])
+python.sum([1e308, -1e308, 1e308, -1e308, 0.1, 0.2])
+python.sum([inf, 1.0, -1.0])
+python.sum([inf, 0.1, -inf])
+python.sum([0.1, 0.2, nan])
+python.sum([-0.0])
+python.sum([-0.0], -0.0)
+python.sum([-0.0, 0.0], -0.0)
+python.sum([5e-324, 5e-324, -5e-324])
+python.sum([], 0.1)
+python.sum([0.1], 0.2)
+python.sum(dict([(0.1, 1), (0.2, 2), (0.3, 3)]))
+python.sum([0.1, 0.2, 0.3], -0.6)
+python.round(python.sum([0.1] * 7), 20)
+'%.17g' % python.sum([0.1] * 3)
+python.sum([python.sum([0.1] * 10), python.sum([0.2] * 5), -2.0])
+# the rounding is counted from the first float on, and no further than what is not a number
+python.sum([1, 2, 0.1, 0.2, 0.3])
+python.sum([0.1] * 10, False)
+python.sum([0.1] * 10, True)
+python.sum([0.1, 0.2, 0.3, [1]])
+python.sum([0.1, 0.2, 0.3, None])
+python.sum([[0.1], [0.2]], [])
+python.sum([(0.1,), (0.2,)], ())
+python.sum([1] + [0.1] * 10)
+python.sum([3, 4, 0.1, 0.2, 0.3], 0.5)
+python.sum([1, 1e-16, 1e-16, 1e-16, 1e-16])
+python.sum([True, 1e-16, 1e-16, 1e-16, 1e-16])
+python.sum([True, False, 0.1, 0.2, 0.3])
+# --- issubset() of what is not a set stops once nothing is missing
+python.set([1]).issubset([1, []])
+python.set([1, 2]).issubset([2, 1, []])
+python.set([1, 2]).issubset((1, 2, dict()))
+python.set([1]).issubset([True, []])
+python.set([1]).issubset([1.0, [], []])
+python.frozenset([1]).issubset([1, []])
+python.set(['a']).issubset(['a', []])
+
+# --- a slice is a key, by its three parts
+dict(a=1)[python.slice(1)]
+dict([(python.slice(1), 'x')])[python.slice(None, 1)]
+dict([(python.slice(1, 2, 3), 'x')])[python.slice(1.0, 2, True + 2)]
+dict([(python.slice(1), 'x')]).get(python.slice(2), 'none')
+python.set([python.slice(1)])
+python.len(python.set([python.slice(1), python.slice(None, 1, None), python.slice(2)]))
+python.slice(1) in python.set([python.slice(1)])
+python.slice(1, 2) in dict([(python.slice(1, 2), 0)])
+python.frozenset([python.slice(1, 2)]) == python.frozenset([python.slice(1, 2)])
+(python.slice(1), 2) in dict([((python.slice(1), 2), 3)])
+python.set([python.slice([1])])
+dict([(python.slice(1, [2]), 1)])
+python.set([python.slice(dict(a=1))])
+[1, 2, 3].count(python.slice(1))
+[python.slice(1), 2].index(python.slice(None, 1, None))
+dict(a=1)[1:2]
+dict(a=1)[:]
+dict(a=1)[::-1]
+dict([(python.slice(1, 2), 'x')])[1:2]
+dict([(python.slice(None, None, None), 'all')])[:]
+dict(a=1)[[1]:2]
+python.len((dict(a=1) | dict(a=1, b=2))[1:])
+xacro.dotify(dict(a=1))[1:2]
+python.set([1, 2])[0:1]
+(5)[0:1]
+None[:]
+
+# --- an int answers is_integer() as a float does
+(1).is_integer()
+(0).is_integer()
+(-7).is_integer()
+(2 ** 70).is_integer()
+True.is_integer()
+python.int('12').is_integer()
+(1).is_integer(1)
+[v.is_integer() for v in [1, 1.0, 1.5, True]]
+"""
+
+# What Python 3.12 and 3.13 give, and 3.14 does not.
+IN_312_313 = r"""
+# --- sum(): an int among the floats is added as it is, and what that rounds off is lost
+python.sum([1e16, 1, -1e16])
+python.sum([1e16, 1, 1, -1e16])
+python.sum([1e100, 1, -1e100])
+python.sum([1e16, 1, 1.0, 1, 1.0])
+python.sum([1e16, 1, 1, 1.0, 1.0])
+python.sum([1e16, 1.0, 1, 1.0, -1e16])
+python.sum([1e16, 1.0, 1.0, 1, 1, -1e16])
+python.sum([1e16, 3, -1e16, 0.5])
+python.sum([9007199254740992.0, 1, 1, 1])
+python.sum([9007199254740992.0, 1.0, 1, 1.0, 1])
+python.sum([1e-16, 1, 1e-16, 1, 1e-16])
+python.sum([0.1, 1, -1, 0.2])
+python.sum([1, 2, 0.1, 0.2, 3, 0.3])
+python.sum([1e16, True, -1e16])
+python.sum([1e16, True, 1.0, True, 1.0])
+python.sum([0.1, True, -1, 0.2])
+python.sum([1e16, 1, -1e16], 0.0)
+python.sum([1, -1e16], 1e16)
+python.sum([1, 1, -1e16], 1e16)
+python.sum([1e16, 2 ** 31 - 1, -1e16, 0.5])
+python.sum([1e16, -2 ** 31, -1e16, 0.5])
+python.sum(v for v in [1e16, 1, -1e16])
+python.sum((1e16, 1, 1.0, -1e16))
+python.sum([0.1, 0.2, 1, 0.3]) == 1.6
+python.sum([1e16, 1, 1.0, 1, 1.0]) - 1e16
+"""
+
+
+def lines_of(text: str) -> list[str]:
     out = []
-    for line in EXPRESSIONS.splitlines():
+    for line in text.splitlines():
         line = line.strip()
         if not line or line.startswith("#"):
             continue
@@ -1962,6 +2147,10 @@ def expressions() -> list[str]:
         out.append(line)
     assert len(out) == len(set(out)), [e for e in out if out.count(e) > 1]
     return out
+
+
+def expressions() -> list[str]:
+    return lines_of(EXPRESSIONS)
 
 
 def evaluate(expr: str) -> dict[str, str]:
@@ -1978,19 +2167,35 @@ def evaluate(expr: str) -> dict[str, str]:
 
 
 def main() -> int:
-    found = [evaluate(e) for e in expressions()]
-    lines = ",\n".join(json.dumps(c, sort_keys=True) for c in found)
-    text = f"[\n{lines}\n]\n"
-    if len(sys.argv) > 1 and sys.argv[1] == "--check":
-        if EXPECTED.read_text(encoding="utf-8") != text:
-            print(f"{EXPECTED} is out of date: run python scripts/expr_golden.py")
-            return 1
-        print(f"{EXPECTED.name}: {len(found)} cases, up to date")
-        return 0
-    EXPECTED.parent.mkdir(parents=True, exist_ok=True)
-    EXPECTED.write_text(text, encoding="utf-8", newline="\n")
-    print(f"wrote {len(found)} cases to {EXPECTED}")
-    return 0
+    check = len(sys.argv) > 1 and sys.argv[1] == "--check"
+    files = [(EXPECTED, expressions())]
+    if sys.version_info >= (3, 12):
+        files.append((EXPECTED_312, lines_of(SINCE_312)))
+    else:
+        print(f"{EXPECTED_312.name}: left as it is, Python 3.12 or later writes it")
+    if (3, 12) <= sys.version_info < (3, 14):
+        files.append((EXPECTED_312_313, lines_of(IN_312_313)))
+    else:
+        print(f"{EXPECTED_312_313.name}: left as it is, Python 3.12 or 3.13 writes it")
+    status = 0
+    for path, exprs in files:
+        found = [evaluate(e) for e in exprs]
+        lines = ",\n".join(json.dumps(c, sort_keys=True) for c in found)
+        text = f"[\n{lines}\n]\n"
+        if not check:
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(text, encoding="utf-8", newline="\n")
+            print(f"wrote {len(found)} cases to {path}")
+        elif path.read_text(encoding="utf-8") != text:
+            was = {c["expr"]: c for c in json.loads(path.read_text(encoding="utf-8"))}
+            for c in found:
+                if was.get(c["expr"]) != c:
+                    print(f"  {c['expr']}\n    file: {was.get(c['expr'])}\n    now:  {c}")
+            print(f"{path} is out of date: run python scripts/expr_golden.py")
+            status = 1
+        else:
+            print(f"{path.name}: {len(found)} cases, up to date")
+    return status
 
 
 if __name__ == "__main__":

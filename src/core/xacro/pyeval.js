@@ -603,10 +603,11 @@ function pyHash(v) {
     Array.isArray(v) ||
     v instanceof PyDict ||
     (v instanceof PySet && !v.frozen) ||
-    v instanceof PySlice ||
     v instanceof PyView
   )
     throw new PyError("TypeError", `unhashable type: '${typeName(v)}'`);
+  // A slice is a key since Python 3.12, if its three parts are.
+  if (v instanceof PySlice) PyDict.keyOf(v);
   throw new PyError(
     "TypeError",
     `hash() of a ${typeName(v)} is not supported: it differs from one run of Python, or one version, to the next`,
@@ -779,6 +780,9 @@ export function callValue(f, args, kwargs = new Map()) {
   return f.fn(args, kwargs);
 }
 
+const NO_ORDER =
+  "sorting values that have no order among them (a nan, or sets of which neither holds the other) is not supported: what comes out depends on which pairs a sort compares, and so on the version of Python";
+
 /**
  * sorted(), and list.sort() on a copy.
  * @param {PyValue[]} items in an order that may be shown
@@ -789,8 +793,72 @@ function sortItems(items, key, reverse) {
   spend(items.length * (1 + (Math.log2(items.length + 1) | 0)));
   const keyed = items.map((v) => ({ v, k: key === null ? v : callValue(key, [v]) }));
   // Array.prototype.sort is stable, like Python's; reverse keeps the order of equal items.
-  keyed.sort((p, q) => (reverse ? pyCompare(q.k, p.k, "<") : pyCompare(p.k, q.k, "<")) || 0);
+  keyed.sort((p, q) => {
+    const c = reverse ? pyCompare(q.k, p.k, "<") : pyCompare(p.k, q.k, "<");
+    // A nan is neither before nor after anything, and of two sets neither
+    // may hold the other. Where such a value ends up depends on which pairs
+    // a sort compares: on the version of Python, and here on the browser.
+    if (Number.isNaN(c)) throw new PyError("ValueError", NO_ORDER);
+    return c;
+  });
   return keyed;
+}
+
+/** Whether an int fits the 64 bits that CPython adds ints in. @param {bigint} v */
+const fitsLong = (v) => v >= -(1n << 63n) && v < 1n << 63n;
+
+/**
+ * sum(), as CPython adds since 3.12: ints as ints, and from the first float
+ * on with the rounding of each addition of two floats kept and added at the
+ * end (Neumaier's sum), so that ten times 0.1 is 1.0. An int among the
+ * floats is added as it is, and anything else ends the count of rounding.
+ * Before 3.12 Python added one by one, which differs in the last digits.
+ * @param {PyValue[]} items
+ * @param {PyValue} start
+ * @returns {PyValue}
+ */
+function sumItems(items, start) {
+  /** @type {PyValue} */
+  let acc = start;
+  let i = 0;
+  if (typeof acc === "bigint" && fitsLong(acc)) {
+    let ints = acc;
+    for (;;) {
+      if (i === items.length) return ints;
+      const item = items[i++];
+      if (typeof item === "bigint" || typeof item === "boolean") {
+        const next = ints + BigInt(item);
+        if (fitsLong(BigInt(item)) && fitsLong(next)) {
+          ints = next;
+          continue;
+        }
+      }
+      acc = binary("+", ints, item);
+      break;
+    }
+  }
+  if (typeof acc === "number") {
+    let total = acc;
+    let lost = 0;
+    /** The rounding that was kept, unless the sum has left the finite numbers. */
+    const whole = () => (lost !== 0 && Number.isFinite(lost) ? total + lost : total);
+    for (;;) {
+      if (i === items.length) return whole();
+      const item = items[i++];
+      if (typeof item === "number") {
+        const t = total + item;
+        lost += Math.abs(total) >= Math.abs(item) ? total - t + item : item - t + total;
+        total = t;
+      } else if ((typeof item === "bigint" || typeof item === "boolean") && fitsLong(BigInt(item)))
+        total += Number(item);
+      else {
+        acc = binary("+", whole(), item);
+        break;
+      }
+    }
+  }
+  for (; i < items.length; i++) acc = binary("+", acc, items[i]);
+  return acc;
 }
 
 /** dict(), and dict.update(): pairs from a dict or from anything that gives pairs. @param {PyDict} d @param {PyValue} src */
@@ -1064,13 +1132,9 @@ PYTHON.set(
         !x.members().every((v) => typeof v === "bigint" || typeof v === "boolean")
       )
         throw new PyError("TypeError", SET_ORDER);
-      /** @type {PyValue} */
-      let acc = start === undefined ? 0n : start;
-      for (const v of members(x)) {
-        spend();
-        acc = binary("+", acc, v);
-      }
-      return acc;
+      const items = members(x);
+      spend(items.length);
+      return sumItems(items, start === undefined ? 0n : start);
     },
     ["", "start"],
   ),
@@ -2225,7 +2289,8 @@ function strFormat(template, args, named) {
   def(D, "values", 0, 0, (/** @type {PyDict} */ self) => new PyView("dict_values", self));
   def(D, "items", 0, 0, (/** @type {PyDict} */ self) => new PyView("dict_items", self));
   def(D, "pop", 1, 2, (/** @type {PyDict} */ self, k, d) => {
-    if (!self.has(k)) {
+    // An empty dict has nothing to look for: Python does not hash the key.
+    if (self.map.size === 0 || !self.has(k)) {
       if (d === undefined) throw new PyError("KeyError", pyRepr(k));
       return d;
     }
@@ -2305,8 +2370,14 @@ function strFormat(template, args, named) {
       if (o instanceof PySet) result = intersectSets(result, o);
       else {
         // Of two equal items, such as 1 and True, the one walked over is kept.
+        // Python stops walking once it has as many items as the set holds:
+        // what comes after is not looked at, so it need not be hashable.
         const out = new PySet(self.frozen);
-        for (const v of members(o)) if (result.map.has(PyDict.keyOf(v))) out.add(v);
+        for (const v of members(o)) {
+          if (!result.map.has(PyDict.keyOf(v))) continue;
+          out.add(v);
+          if (out.map.size >= result.map.size) break;
+        }
         result = out;
       }
     }
@@ -2353,7 +2424,11 @@ function strFormat(template, args, named) {
   several(both, "intersection", intersection);
   several(both, "difference", difference);
   def(both, "symmetric_difference", 1, 1, (self, o) => symmetric(self, o));
-  def(both, "issubset", 1, 1, (/** @type {PySet} */ self, o) => isSubset(self, setOf(o)));
+  def(both, "issubset", 1, 1, (/** @type {PySet} */ self, o) =>
+    // Of something that is not a set, Python (3.12 and later) keeps what the
+    // two share and counts it, which stops as soon as nothing is missing.
+    o instanceof PySet ? isSubset(self, o) : intersection(self, [o]).map.size === self.map.size,
+  );
   def(both, "issuperset", 1, 1, (/** @type {PySet} */ self, o) =>
     // Of something that is not a set, Python (3.11 and later) looks the items
     // up one by one and stops at the first that is missing.
@@ -2402,6 +2477,8 @@ function strFormat(template, args, named) {
     return BigInt(v === 0n ? 0 : (v < 0n ? -v : v).toString(2).length);
   });
   def(METHODS.int, "conjugate", 0, 0, (/** @type {bigint | boolean} */ self) => BigInt(self));
+  // Since Python 3.12, so that an int answers what a float does.
+  def(METHODS.int, "is_integer", 0, 0, () => true);
   def(METHODS.float, "conjugate", 0, 0, (/** @type {number} */ self) => self);
   def(METHODS.float, "is_integer", 0, 0, (/** @type {number} */ self) => Number.isInteger(self));
 }
@@ -2710,7 +2787,8 @@ function postfix(node, obj, scope) {
       const part = (n) => (n === null ? null : evaluate(n, scope));
       const lo = part(node.lo);
       const hi = part(node.hi);
-      return sliceOf(obj, new PySlice(lo, hi, part(node.step)));
+      // A slice of a sequence, and to a dict a key like any other (since Python 3.12).
+      return subscript(obj, new PySlice(lo, hi, part(node.step)));
     }
     case "call": {
       const args = node.args.map((a) => evaluate(a, scope));

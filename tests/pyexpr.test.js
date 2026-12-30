@@ -497,6 +497,13 @@ test("lambda: arguments, defaults, closures, and as a key", () => {
       /Cannot specify a default for max\(\) with multiple positional arguments/,
     ],
     ["sorted([1, 'a'])", /'<' not supported between instances/],
+    // Where a sort puts what has no order depends on the pairs it compares,
+    // which differ from one version of Python to the next.
+    ["sorted([3.0, nan, 1.0])", /ValueError: sorting values that have no order among them/],
+    ["sorted([1, 2], key=lambda v: nan)", /sorting values that have no order among them/],
+    ["sorted([(1, nan), (1, 2.0)])", /sorting values that have no order among them/],
+    ["(lambda a: a.sort())([2.0, nan, 1.0])", /sorting values that have no order among them/],
+    ["sorted([python.set([1]), python.set([2])])", /sorting values that have no order among them/],
     ["sorted([1, 2], key=3)", /'int' object is not callable/],
   ]);
   for (const [src, re] of errors) assert.throws(() => py(src), re, src);

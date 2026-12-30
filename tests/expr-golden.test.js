@@ -5,6 +5,13 @@
 // xacro fails with the same type of exception. What Robot Studio refuses
 // on purpose is listed below with its reason, and the number of refusals
 // is pinned so that a new one cannot appear unnoticed.
+//
+// tests/fixtures/expr/python312.json holds the expressions whose result
+// Python changed in 3.12 (sum() of floats, a slice as a key,
+// int.is_integer(), issubset() of what is not a set): Robot Studio gives
+// what Python gives since then. tests/fixtures/expr/python312-313.json
+// holds the sums with an int among the floats, which 3.14 changed once
+// more: Robot Studio gives what 3.12 and 3.13 give.
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -12,10 +19,13 @@ import { readFileSync } from "node:fs";
 import { memFs } from "./helpers.js";
 import { expandXacro, XacroError } from "../src/core/xacro/index.js";
 
-/** @type {{ expr: string, value?: string, error?: string }[]} */
-const CASES = JSON.parse(
-  readFileSync(new URL("./fixtures/expr/expected.json", import.meta.url), "utf8"),
-);
+/** @param {string} name @returns {{ expr: string, value?: string, error?: string }[]} */
+const read = (name) =>
+  JSON.parse(readFileSync(new URL(`./fixtures/expr/${name}`, import.meta.url), "utf8"));
+const ANY_VERSION = read("expected.json");
+const SINCE_312 = read("python312.json");
+const IN_312_313 = read("python312-313.json");
+const CASES = [...ANY_VERSION, ...SINCE_312, ...IN_312_313];
 
 /**
  * What Robot Studio refuses although the official xacro evaluates it: the
@@ -45,7 +55,7 @@ const REFUSALS = [
   ],
   ["the ellipsis", /'\.\.\.' is not supported/, 1],
   ["assignment expressions", /assignment expressions \(:=\) are not supported/, 1],
-  ["nan where Python goes by which object it is", /^TypeError: nan as an item to compare/, 13],
+  ["nan where Python goes by which object it is", /^TypeError: nan as an item to compare/, 12],
   [
     "a method of a value where Python goes by which object it belongs to",
     /^TypeError: a method of a value as an item to compare/,
@@ -55,6 +65,11 @@ const REFUSALS = [
     "half of a surrogate pair, which is a character of its own to Python",
     /^ValueError: a surrogate \(U\+D[89A-F][0-9A-F]{2}\) is not supported/,
     24,
+  ],
+  [
+    "sorting values that have no order among them",
+    /^ValueError: sorting values that have no order among them/,
+    3,
   ],
   [
     "xacro.tokenize() with a backslash or a ']' among the separators",
@@ -119,7 +134,9 @@ test("expressions give what the official xacro gives for every case of the fixtu
     Object.fromEntries(REFUSALS.map(([reason, , count]) => [reason, count])),
   );
   const refusals = REFUSALS.reduce((n, [, , count]) => n + count, 0);
-  assert.equal(refusals, 76);
+  assert.equal(refusals, 78);
   assert.equal(same, CASES.length - refusals);
-  assert.equal(CASES.length, 1884);
+  assert.equal(ANY_VERSION.length, 1917);
+  assert.equal(SINCE_312.length, 90);
+  assert.equal(IN_312_313.length, 25);
 });
