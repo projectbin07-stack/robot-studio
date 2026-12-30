@@ -9,9 +9,20 @@
 //     [--builder]           create a mecanum robot from the template through the UI,
 //                           edit a parameter, undo it with Ctrl+Z, export URDF and the
 //                           ROS 2 package, reload and check the autosave is restored
+//     [--gizmo]             the builder's handles in the 3D view, with real mouse events:
+//                           drag an arrow (the joint moves along its parent's axis, in
+//                           steps, as one undoable edit; what the drag showed is what the
+//                           edit gives), Shift, Escape, a click, a finger, an edit that
+//                           arrives while a handle is held, the rings (a quarter turn
+//                           checked against rotation matrices), a turned parent, the camera
+//                           beside the handles, when no handles are shown, and an arrow
+//                           that is held when a simulation begins
 //     [--edit-model]        click "Edit the open model" (import as an editable robot)
 //     [--template id]       create a robot from that template through the UI
+//     [--gizmo-shots PREFIX] with --gizmo: save PREFIX-move.png and PREFIX-rotate.png, each
+//                           taken while the handle is held
 //     [--select-link name]  click a link in the tree before the screenshot
+//     [--click selector]    then click what the selector matches (may be given more than once)
 //     [--gpu]               render with the machine's GPU instead of SwiftShader
 //     [--headed]            open a visible window (with --gpu: a normal browser frame rate)
 //     [--sim]               open the simulation through the UI, drive the selected route
@@ -56,6 +67,12 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { parseArgs } from "node:util";
 import { EXIT_NETWORK, exitCodeFor } from "./smoke-exit.js";
+import {
+  axisAngle,
+  mul3,
+  rpyToMatrix,
+  transpose3,
+} from "../vendor/urdf-inspector/src/core/math.js";
 
 const { values } = parseArgs({
   options: {
@@ -70,6 +87,9 @@ const { values } = parseArgs({
     "user-data-dir": { type: "string" },
     upload: { type: "string" },
     builder: { type: "boolean", default: false },
+    gizmo: { type: "boolean", default: false },
+    "gizmo-shots": { type: "string" },
+    click: { type: "string", multiple: true },
     "select-link": { type: "string" },
     template: { type: "string" },
     "edit-model": { type: "boolean", default: false },
@@ -300,6 +320,9 @@ try {
   if (values.builder && st === "ready") {
     await runBuilder(s, evaluate, builder, builderProblems, profile, deadline);
   }
+  /** @type {Record<string, unknown>} */
+  const gizmo = {};
+  if (values.gizmo && st === "ready") await runGizmo(s, evaluate, gizmo, builderProblems, deadline);
   if (values["edit-model"] && st === "ready") {
     await clickSelector(s, evaluate, "#btn-edit-model");
     while (Date.now() < deadline) {
@@ -353,6 +376,10 @@ try {
     await clickSelector(s, evaluate, `#tree .t-link[data-link="${values["select-link"]}"]`);
     await sleep(300);
   }
+  for (const selector of values.click ?? []) {
+    await clickSelector(s, evaluate, selector);
+    await sleep(300);
+  }
   await sleep(800); // let the last frame (textures, shadows) render
   const report = await evaluate(`(() => {
     const c = document.querySelector('#view canvas');
@@ -384,6 +411,7 @@ try {
   report.browser = version.Browser;
   report.consoleErrors = errors;
   if (values.builder) report.builder = builder;
+  if (values.gizmo) report.gizmo = gizmo;
   if (values.sim) report.sim = sim;
   if (values.ros || values.replay) report.ros = ros;
   if (values.keyboard) report.keyboard = kb;
@@ -1165,4 +1193,736 @@ async function runBuilder(s, evaluate, out, problems, profile, deadline) {
   const d = await urdf();
   out.restoredAfterReload = d === a;
   if (d !== a) problems.push("the autosaved robot was not restored after a reload");
+}
+
+/**
+ * The handles scenario: the arrows and rings on the selected link of a
+ * template robot, with real mouse events. What a drag wrote is read from the
+ * URDF that the page shows; where a handle is, from what the page reports.
+ * @param {(m: string, p?: object) => Promise<any>} s
+ * @param {(expr: string) => Promise<any>} evaluate
+ * @param {Record<string, unknown>} out
+ * @param {string[]} problems
+ * @param {number} deadline
+ */
+async function runGizmo(s, evaluate, out, problems, deadline) {
+  /** @typedef {[number, number]} Px */
+  /** @typedef {{ joint: string, mode: string, hover: string | null, dragging: boolean, at: Px, handles: Px[][] }} Handles */
+  const AXES = ["x", "y", "z"];
+  const SHIFT = 8;
+  const version = () => evaluate("Number(document.body.dataset.version || 0)");
+  /** @param {number} after */
+  const waitVersion = async (after) => {
+    while (Date.now() < deadline) {
+      if ((await version()) > after && (await evaluate("document.body.dataset.state")) === "ready")
+        return;
+      await sleep(50);
+    }
+    throw new Error("the builder did not update");
+  };
+  const urdf = () => evaluate("document.getElementById('urdf').textContent");
+  /** What the page says of its handles, their places in pixels of the page. @returns {Promise<Handles | null>} */
+  const handles = async () => {
+    const t = await evaluate("document.body.dataset.handles ?? null");
+    if (t === null) return null;
+    /** @type {Handles} */
+    const g = JSON.parse(t);
+    const [left, top] = await evaluate(
+      "(() => { const b = document.querySelector('#view canvas').getBoundingClientRect(); return [b.left, b.top]; })()",
+    );
+    /** @param {Px} p @returns {Px} */
+    const inPage = (p) => [Math.round(p[0] + left), Math.round(p[1] + top)];
+    return { ...g, at: inPage(g.at), handles: g.handles.map((list) => list.map(inPage)) };
+  };
+  /** @returns {Promise<Handles>} */
+  const shown = async () => {
+    const g = await handles();
+    if (!g) throw new Error("no handles are shown");
+    return g;
+  };
+  /**
+   * @param {string} joint
+   * @returns {Promise<{ xyz: number[], rpy: number[] }>}
+   */
+  const originOf = (joint) =>
+    evaluate(`(() => {
+      const d = new DOMParser().parseFromString(document.getElementById('urdf').textContent, 'application/xml');
+      const j = [...d.querySelectorAll('joint')].find((e) => e.getAttribute('name') === ${JSON.stringify(joint)});
+      const o = j && [...j.children].find((e) => e.tagName === 'origin');
+      const nums = (a) => ((o && o.getAttribute(a)) || '0 0 0').trim().split(/\\s+/).map(Number);
+      return { xyz: nums('xyz'), rpy: nums('rpy') };
+    })()`);
+  const status = () => evaluate("document.getElementById('edit-status').textContent");
+  const selected = () =>
+    evaluate(
+      "(() => { const e = document.querySelector('#tree button.selected'); return e ? (e.dataset.link ?? e.dataset.joint) : null; })()",
+    );
+  /** @param {string} name a field of the properties panel */
+  const field = (name) =>
+    evaluate(`Number(document.querySelector('[data-key="${name}"]')?.value ?? NaN)`);
+  /**
+   * @param {string} type
+   * @param {Px} p
+   * @param {object} more
+   */
+  const mouse = (type, p, more) =>
+    s("Input.dispatchMouseEvent", { type, x: p[0], y: p[1], ...more });
+  /** @param {Px} p */
+  const hoverAt = (p) => mouse("mouseMoved", p, { button: "none", buttons: 0 });
+  /** @param {Px} p @param {number} [modifiers] */
+  const press = (p, modifiers = 0) =>
+    mouse("mousePressed", p, { button: "left", buttons: 1, clickCount: 1, modifiers });
+  /** @param {Px} p @param {number} [modifiers] */
+  const release = (p, modifiers = 0) =>
+    mouse("mouseReleased", p, { button: "left", buttons: 0, clickCount: 1, modifiers });
+  /**
+   * Move the held pointer from a to b in steps, as a hand does.
+   * @param {Px} a
+   * @param {Px} b
+   * @param {number} [modifiers]
+   */
+  const dragTo = async (a, b, modifiers = 0) => {
+    const n = 8;
+    for (let i = 1; i <= n; i++)
+      await mouse("mouseMoved", [a[0] + ((b[0] - a[0]) * i) / n, a[1] + ((b[1] - a[1]) * i) / n], {
+        button: "left",
+        buttons: 1,
+        modifiers,
+      });
+  };
+  /** A point of the canvas with no robot and no handle under it. @returns {Promise<Px>} */
+  const emptySpot = () =>
+    evaluate(
+      "(() => { const b = document.querySelector('#view canvas').getBoundingClientRect(); return [Math.round(b.left + 30), Math.round(b.top + b.height * 0.62)]; })()",
+    );
+  /** Keep what the 3D view shows now under a name. @param {string} name */
+  const snap = (name) =>
+    evaluate(`(() => {
+      const c = document.querySelector('#view canvas');
+      const t = document.createElement('canvas');
+      t.width = c.width; t.height = c.height;
+      const g = t.getContext('2d');
+      g.drawImage(c, 0, 0);
+      (window.__snaps ??= {})[${JSON.stringify(name)}] = g.getImageData(0, 0, t.width, t.height).data;
+    })()`);
+  /**
+   * How many pixels of two kept views are not the same colour exactly.
+   * @param {string} a
+   * @param {string} b
+   * @returns {Promise<number>}
+   */
+  const differ = (a, b) =>
+    evaluate(`(() => {
+      const x = window.__snaps[${JSON.stringify(a)}], y = window.__snaps[${JSON.stringify(b)}];
+      if (x.length !== y.length) return x.length / 4;
+      let n = 0;
+      for (let i = 0; i < x.length; i += 4)
+        if (x[i] !== y[i] || x[i + 1] !== y[i + 1] || x[i + 2] !== y[i + 2] || x[i + 3] !== y[i + 3]) n++;
+      return n;
+    })()`);
+  const pixels = () =>
+    evaluate(
+      "(() => { const c = document.querySelector('#view canvas'); return c.width * c.height; })()",
+    );
+  /** @param {string} selector */
+  const pick = async (selector) => {
+    await clickSelector(s, evaluate, selector);
+    await sleep(150);
+  };
+  /** @param {Px} a @param {Px} b */
+  const apart = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
+  /** @param {unknown} a @param {unknown} b */
+  const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+  /** @param {number} v @param {number} step */
+  const onStep = (v, step) => Math.abs(v / step - Math.round(v / step)) < 1e-6;
+
+  // 0. A mecanum robot from the template, a wheel selected in the tree. The first-run
+  // panel lies over the 3D view: close it as a visitor would.
+  await evaluate(
+    "(() => { const b = document.getElementById('welcome-close'); if (b && !document.getElementById('welcome').hidden) b.click(); })()",
+  );
+  await evaluate(
+    "(() => { const t = document.getElementById('template'); t.value = 'mecanum'; t.dispatchEvent(new Event('change')); })()",
+  );
+  await clickSelector(s, evaluate, "#btn-create");
+  await waitVersion(-1);
+  out.footer = await evaluate(
+    "document.querySelector('footer').textContent.replace(/\\s+/g, ' ').trim().slice(0, 24)",
+  );
+  const title = await evaluate("document.title");
+  if (!String(out.footer).startsWith(`${title} ·`))
+    problems.push(`the footer starts '${out.footer}', the title is '${title}'`);
+  if ((await handles()) !== null) problems.push("handles are shown with nothing selected");
+  await pick('#tree .t-link[data-link="front_left_wheel"]');
+  const joint = "front_left_wheel_joint";
+  const urdf0 = await urdf();
+  const o0 = await originOf(joint);
+  await hoverAt(await emptySpot());
+  const g0 = await shown();
+  out.first = { joint: g0.joint, mode: g0.mode, at: g0.at, handles: g0.handles.length };
+  if (g0.joint !== joint || g0.mode !== "move" || g0.handles.length !== 3)
+    problems.push(`the handles are ${JSON.stringify(out.first)}`);
+  // Of Move, Rotate and No handles, Move is the pressed one, and nothing else is a pressed button.
+  const pressed = await evaluate(
+    "[...document.querySelectorAll('[aria-pressed]')].filter((e) => !e.matches('.seg button, #view-toolbar button')).map((e) => e.tagName).join() + '|' + [...document.querySelectorAll('button[data-gizmo]')].map((b) => b.dataset.gizmo + '=' + b.getAttribute('aria-pressed')).join()",
+  );
+  out.pressed = pressed;
+  if (!String(pressed).endsWith("|move=true,rotate=false,off=false"))
+    problems.push(`the buttons for the handles are ${pressed}`);
+  if (await evaluate("document.body.hasAttribute('aria-pressed')"))
+    problems.push("the page itself is marked as a pressed button");
+  await snap("rest");
+
+  // 1. The pointer over an arrow, and off it.
+  /** @type {(string | null)[]} */
+  const hovers = [];
+  for (const k of [0, 1, 2]) {
+    await hoverAt(g0.handles[k][0]);
+    hovers.push((await shown()).hover);
+  }
+  await hoverAt(await emptySpot());
+  hovers.push((await shown()).hover);
+  out.hover = hovers;
+  if (!same(hovers, ["x", "y", "z", null]))
+    problems.push(`the pointer over the three arrows and off them gave ${JSON.stringify(hovers)}`);
+
+  // 2. Drag the x arrow 60 pixels towards its tip.
+  const from = g0.handles[0][0];
+  const len = apart(from, g0.at);
+  /** @type {Px} */
+  const to = [
+    Math.round(from[0] + ((from[0] - g0.at[0]) / len) * 60),
+    Math.round(from[1] + ((from[1] - g0.at[1]) / len) * 60),
+  ];
+  let v = await version();
+  await hoverAt(from);
+  await press(from);
+  await dragTo(from, to);
+  const mid = await shown();
+  const midStatus = await status();
+  const midField = await field("joint.xyz.0");
+  await snap("dragging");
+  if (values["gizmo-shots"]) await shot(s, `${values["gizmo-shots"]}-move.png`);
+  if (!mid.dragging) problems.push("pressing an arrow did not start a drag");
+  if (!new RegExp(`^${joint}: x [0-9.]+ m \\(\\+[0-9.]+\\)$`).test(String(midStatus)))
+    problems.push(`while dragging, the edit bar says '${midStatus}'`);
+  if ((await urdf()) !== urdf0 || (await version()) !== v)
+    problems.push("the robot was edited before the arrow was let go");
+  if (!String(midStatus).includes(` x ${midField} m `))
+    problems.push(`while dragging, the x field shows ${midField} and the edit bar '${midStatus}'`);
+  await release(to);
+  await waitVersion(v);
+  const o1 = await originOf(joint);
+  await hoverAt(to);
+  const g1 = await shown();
+  await snap("dropped");
+  out.move = {
+    from,
+    to,
+    statusWhileDragging: midStatus,
+    x: [o0.xyz[0], o1.xyz[0]],
+    handleAfter: g1.handles[0][0],
+    pixelsOff: Number(apart(g1.handles[0][0], to).toFixed(1)),
+    pixels: await pixels(),
+    pixelsMovedByTheDrag: await differ("rest", "dragging"),
+    pixelsBetweenDragAndResult: await differ("dragging", "dropped"),
+    undo: await evaluate("document.getElementById('btn-undo').title"),
+    field: await field("joint.xyz.0"),
+    versions: [v, await version()],
+  };
+  const mv = /** @type {any} */ (out.move);
+  if (!(o1.xyz[0] > o0.xyz[0] + 0.01) || !onStep(o1.xyz[0], 0.001))
+    problems.push(`dragging the x arrow gave x ${o0.xyz[0]} -> ${o1.xyz[0]}`);
+  if (!same([o1.xyz[1], o1.xyz[2], o1.rpy], [o0.xyz[1], o0.xyz[2], o0.rpy]))
+    problems.push(`dragging the x arrow changed more than x: ${JSON.stringify(o1)}`);
+  if (mv.versions[1] !== v + 1) problems.push("one drag was not one edit");
+  if (!String(mv.undo).includes(`move ${joint}`))
+    problems.push(`after a drag the undo button says '${mv.undo}'`);
+  if (mv.field !== o1.xyz[0])
+    problems.push(`the properties panel shows x ${mv.field}, the URDF ${o1.xyz[0]}`);
+  if (!(mv.pixelsOff <= 6))
+    problems.push(`the arrow ended ${mv.pixelsOff} px from where the pointer let it go`);
+  if (!(mv.pixelsMovedByTheDrag > mv.pixels / 300))
+    problems.push("the wheel did not follow the arrow while it was dragged");
+  if (mv.pixelsBetweenDragAndResult !== 0)
+    problems.push(
+      `what the drag showed differs from the edited robot in ${mv.pixelsBetweenDragAndResult} pixels of ${mv.pixels}`,
+    );
+  if ((await selected()) !== "front_left_wheel")
+    problems.push("letting go of an arrow changed the selection");
+
+  // 3. Undo brings the robot back, and the camera never moved; redo brings the edit back.
+  await evaluate("document.activeElement && document.activeElement.blur()");
+  await pressKey(s, "z", "KeyZ", 90, 2);
+  await waitVersion(v + 1);
+  await hoverAt(await emptySpot());
+  const g2 = await shown();
+  out.undo = { restored: (await urdf()) === urdf0, sameHandles: same(g2.handles, g0.handles) };
+  if ((await urdf()) !== urdf0) problems.push("Ctrl+Z after a drag did not restore the URDF");
+  if (!same([g2.at, g2.handles], [g0.at, g0.handles]))
+    problems.push("the camera moved while an arrow was dragged");
+  await snap("undone");
+  out.pixelsChangedAfterUndo = await differ("rest", "undone");
+  if (out.pixelsChangedAfterUndo !== 0) problems.push("after undo the view is not as it was");
+  await pressKey(s, "y", "KeyY", 89, 2);
+  await waitVersion(v + 2);
+  if (!same(await originOf(joint), o1)) problems.push("Ctrl+Y did not bring the drag back");
+  await pressKey(s, "z", "KeyZ", 90, 2);
+  await waitVersion(v + 3);
+
+  // 4. With Shift: steps of 1 cm.
+  v = await version();
+  await hoverAt(from);
+  await press(from, SHIFT);
+  await dragTo(from, to, SHIFT);
+  await release(to, SHIFT);
+  await waitVersion(v);
+  const o2 = await originOf(joint);
+  out.coarse = { x: o2.xyz[0] };
+  if (!onStep(o2.xyz[0], 0.01) || Math.abs(o2.xyz[0] - o1.xyz[0]) > 0.0051)
+    problems.push(`with Shift the x arrow gave ${o2.xyz[0]} (without: ${o1.xyz[0]})`);
+  await pressKey(s, "z", "KeyZ", 90, 2);
+  await waitVersion(v + 1);
+
+  // 5. Escape drops a drag; a press that is let go where it was changes nothing.
+  v = await version();
+  await hoverAt(from);
+  await press(from);
+  await dragTo(from, to);
+  await pressKey(s, "Escape", "Escape", 27, 0);
+  const afterEscape = await shown();
+  const fieldAfterEscape = await field("joint.xyz.0");
+  await release(to);
+  await sleep(200);
+  await hoverAt(from);
+  await press(from);
+  await release(from);
+  await sleep(200);
+  await hoverAt(await emptySpot());
+  await snap("escaped");
+  out.escape = {
+    dragging: afterEscape.dragging,
+    unchanged: (await urdf()) === urdf0 && (await version()) === v,
+    pixelsChanged: await differ("rest", "escaped"),
+    selected: await selected(),
+  };
+  const esc = /** @type {any} */ (out.escape);
+  if (esc.dragging) problems.push("Escape did not end the drag");
+  if (fieldAfterEscape !== o0.xyz[0])
+    problems.push(`after Escape the x field shows ${fieldAfterEscape}, the robot has ${o0.xyz[0]}`);
+  if (!esc.unchanged) problems.push("a dropped drag or a click on an arrow edited the robot");
+  if (esc.pixelsChanged !== 0) problems.push("after Escape the wheel is not where it was");
+  if (esc.selected !== "front_left_wheel")
+    problems.push(`a click on an arrow changed the selection to ${esc.selected}`);
+
+  // 5b. A finger takes the same arrow 14 pixels beside its line, where the mouse misses it.
+  /** @type {Px} */
+  const beside = [
+    Math.round(from[0] - ((from[1] - g0.at[1]) / len) * 14),
+    Math.round(from[1] + ((from[0] - g0.at[0]) / len) * 14),
+  ];
+  await hoverAt(beside);
+  const mouseBeside = (await shown()).hover;
+  /** @param {string} type @param {Px | null} p */
+  const touch = (type, p) =>
+    s("Input.dispatchTouchEvent", { type, touchPoints: p ? [{ x: p[0], y: p[1], id: 1 }] : [] });
+  v = await version();
+  await touch("touchStart", beside);
+  for (let i = 1; i <= 8; i++)
+    await touch("touchMove", [
+      beside[0] + ((to[0] - from[0]) * i) / 8,
+      beside[1] + ((to[1] - from[1]) * i) / 8,
+    ]);
+  const touching = await shown();
+  await touch("touchEnd", null);
+  await sleep(300);
+  const o3 = await originOf(joint);
+  out.touch = {
+    mouseBeside,
+    dragging: touching.dragging,
+    x: o3.xyz[0],
+    edits: (await version()) - v,
+  };
+  const tc = /** @type {any} */ (out.touch);
+  if (mouseBeside !== null) problems.push("the mouse takes an arrow from 14 px beside it");
+  if (!tc.dragging || tc.edits !== 1 || !(Math.abs(o3.xyz[0] - o1.xyz[0]) <= 0.004))
+    problems.push(`a finger on the x arrow gave ${JSON.stringify(out.touch)}`);
+  if (tc.edits > 0) {
+    v = await version();
+    await pressKey(s, "z", "KeyZ", 90, 2);
+    await waitVersion(v);
+  }
+  await hoverAt(await emptySpot());
+
+  // 5c. A number typed into a field and not entered yet is entered when an arrow is
+  // taken, and the drag is the edit after it.
+  /** @param {string} link */
+  const massOf = (link) =>
+    evaluate(`(() => {
+      const d = new DOMParser().parseFromString(document.getElementById('urdf').textContent, 'application/xml');
+      const l = [...d.querySelectorAll('link')].find((e) => e.getAttribute('name') === ${JSON.stringify(link)});
+      const m = l && l.querySelector('inertial > mass');
+      return m ? Number(m.getAttribute('value')) : null;
+    })()`);
+  const massField = '[data-key="inertial.mass"]';
+  await clickSelector(s, evaluate, massField);
+  await evaluate(`document.querySelector('${massField}').select()`);
+  await s("Input.insertText", { text: "0.25" });
+  v = await version();
+  await hoverAt(from);
+  await press(from);
+  await dragTo(from, to);
+  await release(to);
+  await waitVersion(v + 1);
+  out.typedThenDragged = {
+    mass: await massOf("front_left_wheel"),
+    x: (await originOf(joint)).xyz[0],
+    edits: (await version()) - v,
+  };
+  if (!same(out.typedThenDragged, { mass: 0.25, x: o1.xyz[0], edits: 2 }))
+    problems.push(`a typed mass and then a drag gave ${JSON.stringify(out.typedThenDragged)}`);
+  await evaluate("document.activeElement && document.activeElement.blur()");
+  for (const n of [0, 1]) {
+    await pressKey(s, "z", "KeyZ", 90, 2);
+    await waitVersion(v + 2 + n);
+  }
+  if ((await urdf()) !== urdf0) problems.push("two undos did not bring the robot back");
+
+  // 5d. An edit from elsewhere while an arrow is held draws the view again: the drag goes on.
+  /** @type {Px} */
+  const half = [Math.round((from[0] + to[0]) / 2), Math.round((from[1] + to[1]) / 2)];
+  v = await version();
+  await hoverAt(from);
+  await press(from);
+  await dragTo(from, half);
+  await evaluate(
+    `(() => { const e = document.querySelector('${massField}'); e.value = '0.3'; e.dispatchEvent(new Event('change', { bubbles: true })); })()`,
+  );
+  await waitVersion(v);
+  const held = await shown();
+  await dragTo(half, to);
+  await snap("dragging again");
+  await release(to);
+  await waitVersion(v + 1);
+  await hoverAt(to);
+  await snap("dropped again");
+  out.editWhileDragging = {
+    dragging: held.dragging,
+    mass: await massOf("front_left_wheel"),
+    x: (await originOf(joint)).xyz[0],
+    edits: (await version()) - v,
+    pixelsBetweenDragAndResult: await differ("dragging again", "dropped again"),
+  };
+  const ew = /** @type {any} */ (out.editWhileDragging);
+  if (!ew.dragging || ew.mass !== 0.3 || ew.x !== o1.xyz[0] || ew.edits !== 2)
+    problems.push(`an edit while an arrow was held gave ${JSON.stringify(ew)}`);
+  if (ew.pixelsBetweenDragAndResult !== 0)
+    problems.push(
+      "after the view was drawn again, the drag no longer showed the wheel where it put it",
+    );
+  for (const n of [0, 1]) {
+    await pressKey(s, "z", "KeyZ", 90, 2);
+    await waitVersion(v + 2 + n);
+  }
+  if ((await urdf()) !== urdf0) problems.push("two undos did not bring the robot back");
+
+  // 5e. Escape, then the pointer is let go where the view last saw a press: that is no click.
+  await hoverAt(to);
+  await press(to);
+  await dragTo(to, [to[0] + 12, to[1]]);
+  await release([to[0] + 12, to[1]]);
+  await sleep(150);
+  const turnedView = await shown();
+  v = await version();
+  await hoverAt(turnedView.handles[0][0]);
+  await press(turnedView.handles[0][0]);
+  await dragTo(turnedView.handles[0][0], to);
+  await pressKey(s, "Escape", "Escape", 27, 0);
+  await release(to);
+  await sleep(200);
+  out.escapeThenRelease = { selected: await selected(), edits: (await version()) - v };
+  if (!same(out.escapeThenRelease, { selected: "front_left_wheel", edits: 0 }))
+    problems.push(`letting go after Escape gave ${JSON.stringify(out.escapeThenRelease)}`);
+  await hoverAt(await emptySpot());
+
+  // 6. Rings: a quarter turn of the LiDAR about its own z.
+  await pick('[data-gizmo="rotate"]');
+  await pick('#tree .t-link[data-link="lidar_link"]');
+  let ringShot = false;
+  /**
+   * Take a ring where the page says it is nearest, turn it a quarter and let go.
+   * @param {number} k
+   * @param {number} sense +1 or -1
+   * @param {number} [modifiers]
+   */
+  const quarterTurn = async (k, sense, modifiers = 0) => {
+    const g = await shown();
+    const ring = g.handles[k];
+    for (let n = 0; n < 4; n++) {
+      // A point of the ring that no other ring is drawn over.
+      await hoverAt(ring[n]);
+      if ((await shown()).hover !== AXES[k]) continue;
+      const end = ring[(n + sense + 4) % 4];
+      await press(ring[n], modifiers);
+      await dragTo(ring[n], end, modifiers);
+      const text = await status();
+      if (values["gizmo-shots"] && !ringShot) {
+        ringShot = true;
+        await shot(s, `${values["gizmo-shots"]}-rotate.png`);
+      }
+      await release(end, modifiers);
+      return text;
+    }
+    throw new Error(`no free point on the ${AXES[k]} ring`);
+  };
+  /**
+   * The whole degrees by which b is a turned about its own axis k, or null.
+   * @param {number[]} a rpy before
+   * @param {number[]} b rpy after
+   * @param {number} k
+   */
+  const turnBetween = (a, b, k) => {
+    const D = mul3(
+      transpose3(rpyToMatrix(/** @type {any} */ (a))),
+      rpyToMatrix(/** @type {any} */ (b)),
+    );
+    /** @type {[number, number, number]} */
+    const e = [0, 0, 0];
+    e[k] = 1;
+    for (let deg = -180; deg <= 180; deg++) {
+      const T = axisAngle(e, (deg * Math.PI) / 180);
+      if (T.every((t, i) => Math.abs(t - D[i]) < 5e-6)) return deg;
+    }
+    return null;
+  };
+  const lidar = "lidar_joint";
+  const l0 = await originOf(lidar);
+  v = await version();
+  const ringStatus = await quarterTurn(2, +1);
+  await waitVersion(v);
+  const l1 = await originOf(lidar);
+  out.turn = {
+    statusWhileDragging: ringStatus,
+    rpy: [l0.rpy, l1.rpy],
+    degrees: turnBetween(l0.rpy, l1.rpy, 2),
+    undo: await evaluate("document.getElementById('btn-undo').title"),
+  };
+  const tn = /** @type {any} */ (out.turn);
+  // Whole degrees, and a quarter turn as near as the pixels of its two ends allow: the ring
+  // is seen at a slant, where a pixel is a degree or two (with Shift, below, it is exact).
+  if (!(tn.degrees !== null && Math.abs(tn.degrees - 90) <= 6))
+    problems.push(`a quarter turn of the z ring turned the joint by ${tn.degrees} degrees`);
+  if (!same(l1.xyz, l0.xyz) || l1.rpy[0] !== l0.rpy[0] || l1.rpy[1] !== l0.rpy[1])
+    problems.push(`turning about z changed more than the yaw: ${JSON.stringify(l1)}`);
+  if (!/^lidar_joint: about z \+[0-9.]+ deg: rpy /.test(String(ringStatus)))
+    problems.push(`while turning, the edit bar says '${ringStatus}'`);
+  if (!String(tn.undo).includes("turn lidar_joint"))
+    problems.push(`after a turn the undo button says '${tn.undo}'`);
+  // With Shift, back: steps of 15 degrees, so exactly the quarter turn.
+  v = await version();
+  await quarterTurn(2, -1, SHIFT);
+  await waitVersion(v);
+  const l2 = await originOf(lidar);
+  out.turnBack = { rpy: l2.rpy, degrees: turnBetween(l1.rpy, l2.rpy, 2) };
+  if (/** @type {any} */ (out.turnBack).degrees !== -90)
+    problems.push(`with Shift a quarter turn back gave ${JSON.stringify(out.turnBack)}`);
+
+  // 7. A frame that is turned already: the camera's optical frame, about its own axes.
+  await pick('#tree .t-link[data-link="depth_camera_optical_frame"]');
+  const optical = (await shown()).joint;
+  const c0 = await originOf(optical);
+  /** @type {(number | null)[]} */
+  const turns = [];
+  let before = c0;
+  for (const k of [0, 1, 2]) {
+    v = await version();
+    await quarterTurn(k, +1, SHIFT);
+    await waitVersion(v);
+    const now = await originOf(optical);
+    turns.push(turnBetween(before.rpy, now.rpy, k));
+    if (!same(now.xyz, c0.xyz)) problems.push("a ring moved the joint as well as turning it");
+    before = now;
+  }
+  out.opticalFrame = { joint: optical, rpy: [c0.rpy, before.rpy], degrees: turns };
+  if (!same(turns, [90, 90, 90]))
+    problems.push(`quarter turns of the optical frame about x, y, z gave ${JSON.stringify(turns)}`);
+
+  // 8. Arrows of a child whose parent is turned: along the parent's axes, not the world's.
+  await pick('#tree .t-link[data-link="depth_camera_link"]');
+  v = await version();
+  await quarterTurn(2, +1, SHIFT); // the camera now looks along the robot's y
+  await waitVersion(v);
+  await pick('[data-gizmo="move"]');
+  await pick('#tree .t-link[data-link="depth_camera_optical_frame"]');
+  const p0 = await originOf(optical);
+  const gp = await shown();
+  const pFrom = gp.handles[0][0];
+  const pLen = apart(pFrom, gp.at);
+  /** @type {Px} */
+  const pTo = [
+    Math.round(pFrom[0] + ((pFrom[0] - gp.at[0]) / pLen) * 50),
+    Math.round(pFrom[1] + ((pFrom[1] - gp.at[1]) / pLen) * 50),
+  ];
+  v = await version();
+  await hoverAt(pFrom);
+  await press(pFrom);
+  await dragTo(pFrom, pTo);
+  await release(pTo);
+  await waitVersion(v);
+  const p1 = await originOf(optical);
+  await hoverAt(pTo);
+  const gq = await shown();
+  out.turnedParent = {
+    xyz: [p0.xyz, p1.xyz],
+    pixelsOff: Number(apart(gq.handles[0][0], pTo).toFixed(1)),
+  };
+  if (
+    !(p1.xyz[0] > p0.xyz[0]) ||
+    p1.xyz[1] !== p0.xyz[1] ||
+    p1.xyz[2] !== p0.xyz[2] ||
+    !same(p1.rpy, p0.rpy)
+  )
+    problems.push(`under a turned parent the x arrow gave ${JSON.stringify(out.turnedParent)}`);
+  if (!(/** @type {any} */ (out.turnedParent).pixelsOff <= 6))
+    problems.push("under a turned parent the arrow did not follow the pointer");
+
+  // 9. Elsewhere in the view the camera turns as before, and the handles go with it.
+  const gc = await shown();
+  const spot = await emptySpot();
+  v = await version();
+  await hoverAt(spot);
+  await press(spot);
+  await dragTo(spot, [spot[0] + 90, spot[1] - 30]);
+  await release([spot[0] + 90, spot[1] - 30]);
+  await sleep(200);
+  const gd = await shown();
+  await hoverAt(gd.handles[1][0]);
+  out.camera = {
+    moved: !same(gd.at, gc.at),
+    edited: (await version()) !== v,
+    selected: await selected(),
+    hoverAfter: (await shown()).hover,
+  };
+  const cam = /** @type {any} */ (out.camera);
+  if (!cam.moved) problems.push("dragging beside the robot did not turn the camera");
+  if (cam.edited) problems.push("turning the camera edited the robot");
+  if (cam.selected !== "depth_camera_optical_frame")
+    problems.push("turning the camera changed the selection");
+  if (cam.hoverAfter !== "y")
+    problems.push("after the camera turned, the y arrow is not under the pointer");
+
+  // 10. No handles: when switched off, on the root link, and while a world is shown.
+  /** @type {Record<string, boolean>} */
+  const present = {};
+  await pick('[data-gizmo="off"]');
+  present.off = (await handles()) !== null;
+  await pick('[data-gizmo="move"]');
+  present.moveAgain = (await handles()) !== null;
+  await pick('#tree .t-link[data-link="base_footprint"]');
+  present.rootLink = (await handles()) !== null;
+  await pick('#tree [data-joint="lidar_joint"]');
+  present.jointSelected = (await handles())?.joint === "lidar_joint";
+  await clickSelector(s, evaluate, "#p-sim > summary");
+  await clickSelector(s, evaluate, "#sim-open");
+  while (Date.now() < deadline && (await evaluate("document.body.dataset.sim")) !== "running")
+    await sleep(100);
+  await sleep(300);
+  present.simulating = (await handles()) !== null;
+  await clickSelector(s, evaluate, "#sim-close");
+  while (Date.now() < deadline && (await evaluate("document.body.dataset.sim")) !== undefined)
+    await sleep(100);
+  await sleep(300);
+  present.afterSimulation = (await handles())?.joint === "lidar_joint";
+  out.present = present;
+  if (
+    !same(present, {
+      off: false,
+      moveAgain: true,
+      rootLink: false,
+      jointSelected: true,
+      simulating: false,
+      afterSimulation: true,
+    })
+  )
+    problems.push(`handles shown: ${JSON.stringify(present)}`);
+
+  // 11. An arrow that is held when a simulation begins: it is let go of, the robot is where
+  // it was, and the release that follows edits nothing.
+  const gs = await shown();
+  const urdfS = await urdf();
+  const vS = await version();
+  const fromS = gs.handles[0][0];
+  const lenS = apart(fromS, gs.at);
+  /** @type {Px} */
+  const toS = [
+    Math.round(fromS[0] + ((fromS[0] - gs.at[0]) / lenS) * 40),
+    Math.round(fromS[1] + ((fromS[1] - gs.at[1]) / lenS) * 40),
+  ];
+  await hoverAt(fromS);
+  await press(fromS);
+  await dragTo(fromS, toS);
+  const heldS = (await shown()).dragging;
+  await evaluate("document.getElementById('sim-open').click()");
+  while (Date.now() < deadline && (await evaluate("document.body.dataset.sim")) !== "running")
+    await sleep(100);
+  await sleep(300);
+  const shownInSim = (await handles()) !== null;
+  await release(toS);
+  await sleep(200);
+  await clickSelector(s, evaluate, "#sim-close");
+  while (Date.now() < deadline && (await evaluate("document.body.dataset.sim")) !== undefined)
+    await sleep(100);
+  await sleep(300);
+  await hoverAt(await emptySpot());
+  const afterS = await handles();
+  const editsS = (await version()) - vS;
+  const unchangedS = (await urdf()) === urdfS;
+  // The arrow can be taken again (the simulation has left the camera elsewhere).
+  const gt = await shown();
+  const fromT = gt.handles[0][0];
+  const lenT = apart(fromT, gt.at);
+  /** @type {Px} */
+  const toT = [
+    Math.round(fromT[0] + ((fromT[0] - gt.at[0]) / lenT) * 40),
+    Math.round(fromT[1] + ((fromT[1] - gt.at[1]) / lenT) * 40),
+  ];
+  const xS = (await originOf("lidar_joint")).xyz[0];
+  await hoverAt(fromT);
+  const hoverT = (await shown()).hover;
+  await press(fromT);
+  await dragTo(fromT, toT);
+  await release(toT);
+  await waitVersion(vS);
+  const xT = (await originOf("lidar_joint")).xyz[0];
+  const editsT = (await version()) - vS;
+  await pressKey(s, "z", "KeyZ", 90, 2);
+  await waitVersion(vS + editsT);
+  out.heldIntoSimulation = {
+    dragging: heldS,
+    handlesInSimulation: shownInSim,
+    edits: editsS,
+    unchanged: unchangedS,
+    draggingAfter: afterS?.dragging ?? null,
+    thenHover: hoverT,
+    thenDragged: xT > xS,
+    thenEdits: editsT,
+    undone: (await urdf()) === urdfS,
+  };
+  if (
+    !same(out.heldIntoSimulation, {
+      dragging: true,
+      handlesInSimulation: false,
+      edits: 0,
+      unchanged: true,
+      draggingAfter: false,
+      thenHover: "x",
+      thenDragged: true,
+      thenEdits: 1,
+      undone: true,
+    })
+  )
+    problems.push(
+      `an arrow held when a simulation began: ${JSON.stringify(out.heldIntoSimulation)}`,
+    );
+  await pick('#tree .t-link[data-link="front_left_wheel"]');
 }

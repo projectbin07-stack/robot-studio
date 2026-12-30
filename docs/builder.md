@@ -1,13 +1,15 @@
 # The builder
 
-Robot Studio 0.2 can create and edit robots, not only open them. This page
-describes what the builder does, the formats it writes and how each export
-is checked. Validation tiers as everywhere in this project: everything here
+Since 0.2 Robot Studio can create and edit robots, not only open them. This
+page describes what the builder does, the formats it writes and how each
+export is checked. Validation tiers as everywhere in this project: everything here
 is **software-tested**; nothing has been run on a robot.
 
 ![The mecanum template in the builder with the front left wheel selected: the Properties panel with its joint and inertial fields](img/live/builder.png)
 
-_Screenshot from the live site (Pages workflow, `screenshots` job)._
+_Screenshot from the live site (Pages workflow, `screenshots` job), taken
+at 1.0.0: the handles on the selected link came in 1.7.0 and are shown
+[below](#handles-in-the-3d-view)._
 
 ## Starting a robot
 
@@ -47,8 +49,9 @@ urdf-inspector's checks, including `inertia-axes`.
 
 ## Editing
 
-Select a link or joint in the 3D view or the tree; the Properties panel
-edits it with numeric fields (no transform gizmo yet):
+Select a link or joint in the 3D view or the tree. The Properties panel
+edits it with numeric fields, and the handles in the 3D view move or turn
+its joint by dragging ([below](#handles-in-the-3d-view)):
 
 - link: rename (every reference follows: joints, mimics, `<gazebo
 reference>`, `<transmission>`/`<ros2_control>` joint names, frame names in
@@ -68,6 +71,73 @@ removes the selected link. After every edit, undo and redo the document's
 URDF goes through the same `loadModel()` as an opened file, so the findings
 are exactly urdf-inspector's. On a 51-link arm an edit plus all checks takes
 a median of 10 ms on the development machine and 16 to 19 ms on the CI runners (20 edits, Node; the test prints it).
+
+### Handles in the 3D view
+
+While a robot is edited, the selected link (or joint) carries handles at
+its joint's origin. The edit bar chooses which: **Move** (the default),
+**Rotate** or **No handles**. Red, green and blue are x, y and z, as the
+frames are drawn.
+
+| Handles | Dragging one                                                                                                                             | Steps                  |
+| ------- | ---------------------------------------------------------------------------------------------------------------------------------------- | ---------------------- |
+| Arrows  | moves the joint's origin along one axis of the **parent link's** frame: one arrow changes one number of `xyz`                            | 1 mm; with Shift, 1 cm |
+| Rings   | turns the joint frame about one of **its own** axes; of roll, pitch and yaw, what the turn leaves as it was stays the number that it was | 1°; with Shift, 15°    |
+
+![An arrow being dragged: the front left wheel of the mecanum template follows the pointer, and the edit bar reads "front_left_wheel_joint: x 0.149 m (+0.049)"](img/builder-handles-move-light.png)
+
+![A ring being dragged: the LiDAR turning about its own z axis, the yaw shown in the edit bar and in the Origin fields](img/builder-handles-rotate-dark.png)
+
+_Both taken while the handle was held, by `scripts/browser-smoke.mjs
+--gizmo --gizmo-shots` in headless Edge with software rendering, on the
+development machine._
+
+- **A drag is one edit.** The links below the joint follow the pointer, and
+  the edit bar and the Origin fields show the numbers as they change. The
+  robot itself changes when the pointer is let go, as one step that Ctrl+Z
+  undoes ("move" or "turn" and the joint's name). **Escape** drops a drag.
+  A press that is let go where it was changes nothing.
+- **What a drag writes is a number someone would have typed.** A move lands
+  on a step of the coordinate itself: 0.1234 m dragged a little forward
+  becomes 0.124, not 0.1244 (less than half a step is no move). A turn is a
+  whole number of steps from where the joint was, written to six decimals
+  as the fields write it.
+- The handles keep their size on the screen, are drawn over the robot and
+  take a press before the camera does. Everywhere else the view orbits,
+  pans, zooms and selects as before. A finger takes a handle from further
+  away than a mouse does.
+- A number typed into a field and not entered yet is entered when a handle
+  is pressed, as a click anywhere else enters it.
+- An arrow that points at the camera and a ring seen from its edge (within
+  3° of the line of sight) are not dragged: the page says so and asks for
+  the view to be turned. An arrow dragged past the point where its line
+  vanishes on the screen stays where it was.
+- No handles on the root link (it has no joint), and none while the view
+  shows a simulation, a live robot or a replay. A handle that is held when
+  one of these begins is let go of, and nothing is edited.
+- With the keyboard: the handles are for a pointer; the Origin fields make
+  the same edits, and Move, Rotate and No handles are ordinary buttons.
+
+Limits: the handles move and turn **joint origins** only (the origins of
+visuals, collisions and inertials have their fields); one axis at a time
+(no dragging in a plane, no free turning); the centre of mass marker and
+the findings follow when the drag is let go, not during it; which handles
+are shown is not remembered after a reload.
+
+How it is checked: `tests/builder-gizmo.test.js` has the geometry (the
+pointer's place along a line and around an axis for random lines, rays and
+axes; a turn against rotation matrices; what moves against forward
+kinematics of an edited robot). In CI, `browser-smoke.mjs --gizmo` drags
+the handles in headless Chrome with real mouse events and reads the result
+from the URDF the page shows: an arrow moves one number, onto its step, as
+one edit; the arrow ends under the pointer; **what the view showed while
+the arrow was held is, pixel for pixel, the view of the edited robot**;
+undo restores the URDF and the view; Shift, Escape, a click, a finger, a
+number typed and not entered, an edit that arrives while a handle is held;
+a quarter turn of each ring, compared with rotation matrices, on a frame
+that is turned already; an arrow under a turned parent; the camera beside
+the handles; when no handles are shown; and an arrow that is held when a
+simulation begins.
 
 ## Inertia from geometry
 
@@ -160,9 +230,11 @@ src/core/builder/inertia.js    inertial from a shape (urdf-inspector's formulas)
 src/core/builder/urdf.js       RobotDoc <-> URDF
 src/core/builder/templates.js  templates: document generator and xacro writer
 src/core/builder/actions.js    multi-step actions (add child, add sensor) as one undo step
+src/core/builder/gizmo.js      geometry of dragging a joint's origin (no three.js, no DOM)
 src/core/builder/drive.js      mecanum TOML (urdf-inspector) and IK/FK from measured wheels
 src/core/builder/export.js     xacro export, ROS 2 package
 src/core/builder/storage.js    autosave format
 src/core/zipwrite.js           stored zip writer
 src/ui/builder.js              template form and properties panel
+src/ui/gizmo.js                the handles in the 3D view: drawing, pointer, preview
 ```

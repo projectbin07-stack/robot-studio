@@ -19,8 +19,11 @@ colour, in both themes).
 | Builder          | Ctrl+Z, Ctrl+Y / Ctrl+Shift+Z, Delete removes the selected link                                         |
 | Start here panel | Tab between its buttons; Escape closes it                                                               |
 
-The 3D view itself (orbit, pan, pick) needs a pointer; everything it shows
-can also be reached from the tree, the Details panel and the sliders.
+The 3D view itself (orbit, pan, pick, and the builder's handles) needs a
+pointer; everything it shows can also be reached from the tree, the Details
+panel and the sliders, and what a handle does to a joint the Origin fields
+of the Properties panel do with the keyboard. Move, Rotate and No handles
+are buttons like the others of the toolbar.
 
 ## How it is checked in CI
 

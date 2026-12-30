@@ -237,6 +237,15 @@ taken.
   values (`ros`, `rosScans`, `rosDrive`, `rosSent`, `replayT`, `replayDone`,
   `compareRows`, `readyAt`, `welcome`, `tourStep`) are what the browser
   smoke scenarios use; keep them or update `scripts/browser-smoke.mjs`.
+- The builder's handles: `src/core/builder/gizmo.js` is the geometry
+  (tested in Node), `src/ui/gizmo.js` draws and follows the pointer. It
+  listens on `#view` in the capture phase, so the camera's controls and
+  the click selection never see a press on a handle. The view calls it
+  before every frame (`RobotView.beforeRender`) and after every pose
+  (`afterPose`), which is how a drag survives a redraw of the same robot.
+  `document.body.dataset.handles` (JSON: joint, mode, hover, dragging, where
+  the handles are in the canvas) is what the `--gizmo` scenario reads; the
+  buttons are `button[data-gizmo="move" | "rotate" | "off"]`.
 - Screenshots in `docs/img/live/` come from the Pages workflow's
   `screenshots` job: download the `docs-screenshots` artifact of a deploy,
   look at each picture, then copy it. Do not commit ones you have not seen.
@@ -367,8 +376,10 @@ you add code that reads a file or a message, or writes a file from one:
   mass marker) use the rough size.
 - Large models: every mesh is loaded at once; no level of detail (the
   200-link, 51 MB budget model opens in 2.8 s in CI).
-- Builder: no transform gizmo (numeric fields only); mimic and dynamics
-  have no fields in the Properties panel (the operations support them);
+- Builder: the handles in the 3D view move and turn joint origins only
+  (not the origins of visuals, collisions or inertials), one axis at a
+  time; mimic and dynamics have no fields in the Properties panel (the
+  operations support them);
   importing a xacro file imports its expansion (macros and properties are
   not kept); after a reload an imported robot's meshes are placeholders
   until its files are opened again; the differential template has no

@@ -4,6 +4,88 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [1.7.0] - 2026-12-30
+
+Validation: software tests only; nothing here touches a robot.
+
+The builder gets handles in the 3D view: the "transform gizmo" that the
+roadmap has listed as not done since 0.2. Until now a joint was placed by
+typing six numbers.
+
+### Added
+
+- **Handles on the selected link** while a robot is edited
+  ([builder.md](docs/builder.md#handles-in-the-3d-view)). The edit bar
+  chooses between them:
+  - **Move**: three arrows along the axes of the parent link. Dragging one
+    changes one number of the joint's `xyz`, in steps of 1 mm (1 cm with
+    Shift).
+  - **Rotate**: three rings about the joint frame's own axes. Dragging one
+    turns the joint in steps of 1° (15° with Shift); of roll, pitch and
+    yaw, what the turn leaves as it was stays the number that it was.
+  - **No handles**.
+- **One drag is one edit.** The links below the joint follow the pointer,
+  and the edit bar and the Origin fields show the numbers as they change.
+  The robot changes when the pointer is let go, as one step for Ctrl+Z.
+  Escape drops a drag, and a press that is let go where it was changes
+  nothing. What a drag writes is on a step: a number someone would have
+  typed.
+- The handles keep their size on the screen and take a press before the
+  camera does; everywhere else the view orbits, pans, zooms and selects as
+  before. A finger takes a handle from further away than a mouse. There
+  are none on the root link, and none while the view shows a simulation, a
+  live robot or a replay. An arrow that points at the camera and a ring
+  seen from its edge are not dragged, and the page says why.
+- **The undo button says "turn"** for a new origin that keeps `xyz`
+  ("Undo turn lidar_joint"), from the fields as from the rings; "move" as
+  before otherwise.
+- `scripts/browser-smoke.mjs`: `--gizmo` (the scenario under Verification),
+  `--gizmo-shots` and `--click`.
+- **A test follows every relative link of the project's Markdown** (210 in
+  22 pages: the README, this changelog, the documentation): each leads to
+  a file of the repository, and to a heading where it names one. The
+  release notes are this changelog's entry with those links made absolute.
+
+### Fixed
+
+- **The page's footer said "Robot Studio 1.0"** in every release from
+  1.0.0 to 1.6.0: it had been written by hand. It shows the version that
+  the page runs, and a test keeps that version the same in the module,
+  `package.json`, the lock file and the changelog.
+
+### Verification
+
+- 465 Node tests (451 in 1.6.0); coverage of `src/core` 99.7 % lines,
+  97.1 % branches, 98.6 % functions, with thresholds enforced. The
+  geometry of a drag (`src/core/builder/gizmo.js`) is covered in full: the
+  pointer's place along a line and around an axis for random lines, rays
+  and axes, a turn against rotation matrices for 300 random origins, and
+  what moves against forward kinematics of an edited robot.
+- A new browser scenario in CI (`--gizmo`, headless Chrome, both themes)
+  and after every deploy against the live site. It drags the handles with
+  real mouse events and reads what happened from the URDF that the page
+  shows:
+  - an arrow dragged 60 pixels moves one number of `xyz`, onto its step,
+    as one edit, and ends under the pointer;
+  - **what the view showed while the arrow was held is, pixel for pixel,
+    the view of the edited robot**, and after undo the view is, pixel for
+    pixel, what it was;
+  - Shift, Escape, a click, a finger 14 pixels beside an arrow (where the
+    mouse misses it), a number typed into a field and not yet entered, and
+    an edit that arrives while an arrow is held;
+  - a quarter turn of each ring is a quarter turn about that axis, by
+    rotation matrices, on a frame that is turned already; an arrow under a
+    turned parent follows the parent's axis;
+  - beside the handles the camera turns and nothing is edited; no handles
+    when switched off, on the root link, and during a simulation; an arrow
+    that is held when a simulation begins is let go of, and nothing is
+    edited.
+- The other browser scenarios of CI on the local server, in headless Edge,
+  with no console errors; axe-core finds nothing in the builder with the
+  new buttons.
+- The corpus, the lists of cases and the Universal Robots comparison of
+  1.5.0 are unchanged and pass.
+
 ## [1.6.0] - 2026-12-30
 
 Validation: software tests only; nothing here touches a robot.

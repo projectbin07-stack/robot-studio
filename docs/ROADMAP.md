@@ -59,9 +59,9 @@ tested on the bundled examples and the golden corpus), ROS 2 description
 package zip built with colcon in CI (`ros:humble-ros-base`), CLI `new`,
 `export`, `templates`.
 
-Not done (moved on): a transform gizmo (numeric fields only); editing
-mimic and dynamics in the UI (the document and operations support them);
-importing xacro as xacro (the expansion is imported).
+Not done (moved on): a transform gizmo (numeric fields only; done in
+1.7.0); editing mimic and dynamics in the UI (the document and operations
+support them); importing xacro as xacro (the expansion is imported).
 
 ## Milestone 3: Simulation (v0.3.0, done)
 
@@ -241,7 +241,7 @@ simulation and for the template form losing focus.
   [ros2.md](ros2.md#for-the-robots-owner-mentorpi); the README's hardware
   row stays empty until they are done.
 - A screen reader pass (NVDA and VoiceOver).
-- Level of detail for very large meshes; a transform gizmo in the builder.
+- Level of detail for very large meshes.
 - Done in 1.1.0: `xacro.load_yaml` ([xacro.md](xacro.md#reading-yaml)).
 - Done in 1.2.0: comprehensions, generator expressions and `lambda` in `${}`.
 - Done in 1.3.0: `%` formatting as Python does it (flags, width, precision,
@@ -258,6 +258,11 @@ simulation and for the template form losing focus.
   harm, fixed and tested ([SECURITY.md](../SECURITY.md),
   `tests/hostile-input.test.js`); the live view leaves out scans it cannot
   keep up with.
+- Done in 1.7.0: handles in the 3D view that move and turn the selected
+  link's joint, one drag one undo step, driven with real mouse events in
+  CI ([builder.md](builder.md#handles-in-the-3d-view)). Next for the
+  builder: the same handles for the origins of visuals and collisions,
+  and fields for mimic and dynamics.
 - Next for xacro: the functions of `math` that are missing and exact
   (`comb`, `perm`, `isqrt`, `lcm`, `prod`, `fsum`, ...), iterators that
   are not lists, and a warning for a file that is not UTF-8.

@@ -345,6 +345,11 @@ jobs:
           $S --url "http://127.0.0.1:8000/" --close-welcome --builder --select-link front_left_wheel --expect-links 10 --expect-summary "0 error(s), 0 warning(s)" --screenshot builder.png --axe --axe-report axe-builder.json
           $S --url "http://127.0.0.1:8000/?s=r2d2" --edit-model --expect-links 16 --expect-summary "meshes 8/8 shown"
           $S --url "http://127.0.0.1:8000/" --close-welcome --template arm --expect-links 9 --expect-summary "0 error(s), 0 warning(s), 0 note(s)"
+      - name: "Builder handles: arrows and rings on the selected link dragged with real mouse events (one drag is one edit on a step; what the drag showed is the edited robot, pixel for pixel; undo; Shift, Escape, a click, a finger, an edit that arrives while a handle is held; quarter turns against rotation matrices; a turned parent; the camera beside the handles), in both themes"
+        run: |
+          S="node scripts/browser-smoke.mjs --browser /usr/bin/google-chrome"
+          $S --url "http://127.0.0.1:8000/?theme=light" --gizmo --gizmo-shots gizmo-light --expect-links 10 --screenshot gizmo.png --axe --axe-report axe-gizmo.json --timeout 180000
+          $S --url "http://127.0.0.1:8000/?theme=dark" --gizmo --gizmo-shots gizmo-dark --expect-links 10 --axe --timeout 180000
       - name: "Simulation: mecanum template on a scripted route, the robot moves, error measures and plots fill in; teleop, world edit, a setting, recording download; no console errors (frame rate and step time in the output)"
         run: |
           S="node scripts/browser-smoke.mjs --browser /usr/bin/google-chrome"

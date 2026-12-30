@@ -105,6 +105,12 @@ export class RobotView {
     this.floor = null;
     /** While true, render() does nothing (the simulation draws once per frame). */
     this.holdRender = false;
+    /** Run before every frame: what is sized or placed by where the camera is (the builder's handles). */
+    /** @type {(() => void)[]} */
+    this.beforeRender = [];
+    /** Run when the links have been put where joint positions q have them, before that is drawn. */
+    /** @type {((q: Record<string, number>) => void)[]} */
+    this.afterPose = [];
     /** Bounding boxes of loaded meshes in their file coordinates, by "link|kind|index". */
     /** @type {Map<string, { min: [number, number, number], max: [number, number, number] }>} */
     this.meshBounds = new Map();
@@ -126,6 +132,7 @@ export class RobotView {
 
   render() {
     if (this.holdRender) return;
+    for (const f of this.beforeRender) f();
     this.renderer.render(this.scene, this.camera);
   }
 
@@ -398,6 +405,7 @@ export class RobotView {
     }
     if (p.com) this.comMarker.position.set(p.com[0], p.com[1], p.com[2]);
     this.comMarker.visible = this.opts.com && p.com !== null;
+    for (const f of this.afterPose) f(q);
     this.render();
     return p;
   }
