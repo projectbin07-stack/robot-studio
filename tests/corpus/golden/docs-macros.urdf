@@ -1,0 +1,24 @@
+<?xml version="1.0" ?>
+<!-- Documentation section "Macros": plain parameters, a block kept whole (*)
+     and blocks of which only the content is kept (**), matched by position
+     and inserted in any order, more than once. -->
+<robot name="docs_macros">
+  <wrap name="some name" prop="inner value">
+    <leaf n="3a"/>
+    <leaf n="3b"/>
+    <first kept="yes">
+      <leaf n="1"/>
+    </first>
+    <leaf n="2"/>
+    <leaf n="3a"/>
+    <leaf n="3b"/>
+  </wrap>
+  <out prop="outer value"/>
+  <link name="wheel">
+    <visual>
+      <geometry>
+        <cylinder length="0.04" radius="0.05"/>
+      </geometry>
+    </visual>
+  </link>
+</robot>

@@ -1,0 +1,21 @@
+<?xml version="1.0" ?>
+<!-- Documentation section "Property blocks": a property that holds XML,
+     put in place with xacro:insert_block. -->
+<robot name="docs_property_blocks">
+  <link name="front">
+    <visual>
+      <origin rpy="0 0 0" xyz="0.3 0 0.1"/>
+      <geometry>
+        <box size="0.1 0.2 0.2"/>
+      </geometry>
+      <material name="grey"/>
+    </visual>
+    <collision>
+      <origin rpy="0 0 0" xyz="0.3 0 0.1"/>
+      <geometry>
+        <box size="0.1 0.2 0.2"/>
+      </geometry>
+      <material name="grey"/>
+    </collision>
+  </link>
+</robot>

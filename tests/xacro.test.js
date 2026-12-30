@@ -204,6 +204,26 @@ test("substitution args: $(arg), $(eval), $(env), $(optenv), $(dirname), $(cwd),
   fails(() => expand(`<v a="$(find nopkg)"/>`), /package 'nopkg' not found/);
   fails(() => expand(`<v a="$(find)"/>`), /exactly one argument/);
   fails(() => expand(`<v a="$(bogus x)"/>`), /Unknown substitution command \[bogus x\]/);
+  fails(
+    () => expand(`<v a="$(arg $x)"/>`),
+    /Dollar signs "\$" cannot be inside of substitution args \[\$\(arg \$x\)\]/,
+  );
+  fails(
+    () => expand(`<v a="$(arg (x)"/>`),
+    /Invalid left parenthesis "\(" in substitution args \[\$\(arg \(x\)\]/,
+  );
+  // $(...) ends at the first ")", so that no call can be written in $(eval ...).
+  fails(
+    () => expand(`<v a="$(eval len('ab'))"/>`),
+    /SyntaxError.*\nwhen evaluating \$\(eval len\('ab'\)/,
+  );
+  assert.match(
+    expand(
+      `<v a="$(eval arg)" b="$(eval env)" c="$(eval find)" d="$(eval optenv)" e="$(eval dirname)" f="$(eval sin)"/>`,
+    ),
+    /a="&lt;built-in function arg&gt;" b="&lt;built-in function env&gt;" c="&lt;built-in function find&gt;" d="&lt;built-in function optenv&gt;" e="&lt;built-in function dirname&gt;" f="&lt;built-in function sin&gt;"/,
+  );
+  fails(() => expand(`<v a="$(eval math)"/>`), /NameError: name 'math' is not defined/);
   fails(() => expand(`<v a="$(eval __import__)"/>`), /double underscore/);
   fails(() => expand(`<v a="$(eval nope + 1)"/>`), /name 'nope' is not defined/);
   fails(() => expand(`<v a="\${x"/>`), /invalid expression: \$\{x/);
@@ -242,8 +262,16 @@ test("xacro.* helpers and deprecated direct calls", () => {
   assert.ok(texts.some((t) => /Using abs_filename\(\) directly is deprecated/.test(t)));
   fails(() => expand(`<v a="\${xacro.fatal('stop', 1)}"/>`), /stop 1/);
   fails(() => expand(`<v a="\${xacro.arg('zz')}"/>`), /KeyError/);
-  fails(() => expand(`<v a="\${xacro.dotify(1)}"/>`), /expects a dict/);
-  fails(() => expand(`<v a="\${xacro.dotify(dict(k=1)).z}"/>`), /has no attribute 'z'/);
+  // xacro.dotify is the class of the dicts that load_yaml gives: it takes what dict() takes.
+  fails(() => expand(`<v a="\${xacro.dotify(1)}"/>`), /TypeError: 'int' object is not iterable/);
+  fails(
+    () => expand(`<v a="\${xacro.dotify(dict(k=1)).z}"/>`),
+    /AttributeError: The yaml dictionary has no key 'z'/,
+  );
+  fails(
+    () => expand(`<v a="\${xacro.dotify(dict(k=1))['z']}"/>`),
+    /AttributeError: The yaml dictionary has no key 'z'/,
+  );
 });
 
 test("xacro.load_yaml: values, dotted access, unit tags and the files read", () => {
@@ -315,7 +343,7 @@ test("xacro.load_yaml: errors say which file and why", () => {
   assert.match(load("a: 1\n", "c.a"), /a="1"/);
   assert.match(load("", "c"), /a="None"/);
   assert.match(load("- 1\n- x\n", "c[1]"), /a="x"/);
-  fails(() => load("a: 1\n", "c.b"), /has no attribute 'b'/);
+  fails(() => load("a: 1\n", "c.b"), /AttributeError: The yaml dictionary has no key 'b'/);
   fails(() => load("a: [1,\n"), /cannot read \/p\/c.yaml: line 1: a \[ or \{ is not closed/);
   fails(() => load("a: 1\n---\nb: 2\n"), /c.yaml: line 2: several documents/);
   fails(
@@ -347,6 +375,58 @@ test("warnings: unknown attributes, redefined globals, include children", () => 
   assert.ok(texts.some((t) => /must not contain prefix 'xacro:'/.test(t)));
   assert.ok(texts.some((t) => /default property value can only be defined on local scope/.test(t)));
   assert.deepEqual(r.files, ["/p/main.xacro", "/p/i.xacro"]);
+});
+
+test("a namespace that an included file declares otherwise is kept, with a warning", () => {
+  const fs = memFs({
+    "/p/main.xacro": `<robot name="t" xmlns:xacro="http://www.ros.org/wiki/xacro" xmlns:foo="urn:one" xmlns:same="urn:same"><xacro:include filename="i.xacro"/><a/></robot>`,
+    "/p/i.xacro": `<robot xmlns:xacro="http://www.ros.org/wiki/xacro" xmlns:foo="urn:two" xmlns:bar="urn:bar" xmlns:same="urn:same"><b/></robot>`,
+  });
+  const r = expandXacro("/p/main.xacro", fs);
+  // The official xacro 2.1.1 writes the same element and the same warning.
+  assert.equal(
+    serializeXml(r.root).replace(/\n\s*/g, ""),
+    `<?xml version="1.0" ?><robot name="t" xmlns:bar="urn:bar" xmlns:foo="urn:one" xmlns:same="urn:same"><b/><a/></robot>`,
+  );
+  assert.deepEqual(
+    r.messages.map((m) => [m.level, m.text]),
+    [
+      [
+        "warning",
+        "inconsistent namespace redefinitions for xmlns:foo:\n old: urn:one\n new: urn:two (/p/i.xacro)",
+      ],
+    ],
+  );
+});
+
+test("xacro.tokenize: the separators are a set of characters, as the official reads them", () => {
+  /** @param {string} args */
+  const tok = (args) => expand(`<a v="\${xacro.tokenize(${args})}"/>`).match(/v="([^"]*)"/)?.[1];
+  assert.equal(tok("'a b,c;d'"), "['a', 'b', 'c', 'd']");
+  assert.equal(tok("'a,,b', ','"), "['a', 'b']");
+  assert.equal(tok("'a,,b', ',', False"), "['a', '', 'b']");
+  assert.equal(tok("'a1b22c', '0-9'"), "['a', 'b', 'c']");
+  assert.equal(tok("'a-b', '-'"), "['a', 'b']");
+  // A "]" that comes first, and a "^" that does: the set of every other character.
+  assert.equal(tok("'a]b', ']'"), "['a', 'b']");
+  assert.equal(tok("'a^b', '^^'"), "['^']");
+  assert.equal(tok("'a b', '^ '"), "[' ']");
+  // The official stops at these with the error of Python's re module.
+  /** @param {string} args @param {RegExp} re */
+  const fails = (args, re) =>
+    assert.throws(
+      () => tok(args),
+      (/** @type {unknown} */ e) => e instanceof XacroError && re.test(e.message),
+      args,
+    );
+  fails("'a-b', 'z-a'", /ValueError: xacro\.tokenize\(\): bad character range in 'z-a'/);
+  fails("'ab', ''", /ValueError: xacro\.tokenize\(\): no separator is given/);
+  fails("'ab', '^'", /ValueError: xacro\.tokenize\(\): no separator is given/);
+  fails(
+    "'ab', 'a]'",
+    /ValueError: xacro\.tokenize\(\): a backslash or a '\]' among the separators/,
+  );
+  fails("5", /TypeError: expected string or bytes-like object, got 'int'/);
 });
 
 test("includes: relative, $(find), glob, optional, missing and malformed files", () => {
@@ -401,7 +481,7 @@ test("xacro:element, xacro:attribute, targetNamespace, comments and text", () =>
   <!-- documents the property, removed with it -->
   <xacro:property name="m" value="1"/>
   <!-- kept -->
-  <xacro:element xacro:name="tag\${n}" a="1"><xacro:attribute name="b" value="\${n * 2}"/><![CDATA[\${raw}]]></xacro:element>
+  <xacro:element xacro:name="tag\${n}" a="1"><xacro:attribute name="b" value="\${str(n * 2)}"/><![CDATA[\${raw}]]></xacro:element>
   <!-- xacro:eval-comments -->
   <!-- n=\${n} -->
   <t>n is \${n}</t>`);
@@ -414,6 +494,41 @@ test("xacro:element, xacro:attribute, targetNamespace, comments and text", () =>
   fails(() => expand(`<xacro:element a="1"/>`), /missing attribute 'xacro:name'/);
   fails(() => expand(`<xacro:element xacro:name=""/>`), /empty name/);
   fails(() => expand(`<xacro:attribute name="" value="1"/>`), /empty name/);
+  // xacro takes a name and a value as the expression gives them. What
+  // Python takes for false is no name, and anything else that is not text
+  // stops the official xacro with an error of Python's.
+  for (const name of ["${0}", "${None}", "${[]}", "${()}", "${0.0}", "${1 > 2}", "${''}"]) {
+    fails(() => expand(`<a><xacro:attribute name="${name}" value="1"/></a>`), /empty name/);
+    fails(() => expand(`<xacro:element xacro:name="${name}"/>`), /xacro:element: empty name/);
+  }
+  for (const [name, type] of [
+    ["${1}", "int"],
+    ["${1 > 0}", "bool"],
+    ["${1.5}", "float"],
+    ["${[1]}", "list"],
+    ["${lambda: 1}", "function"],
+  ]) {
+    fails(
+      () => expand(`<a><xacro:attribute name="${name}" value="1"/></a>`),
+      new RegExp(
+        `xacro:attribute: the name is not text but of type ${type}: the official xacro stops`,
+      ),
+    );
+    fails(
+      () => expand(`<xacro:element xacro:name="${name}"/>`),
+      new RegExp(`xacro:element: the name is not text but of type ${type}`),
+    );
+  }
+  // A value that is not text: nothing is written for what is false, and the rest is an error.
+  for (const value of ["${0}", "${None}", "${[]}", "${1 > 2}", "${0.0}", ""])
+    assert.match(expand(`<a><xacro:attribute name="k" value="${value}"/></a>`), /<a k=""\/>/);
+  for (const value of ["${1}", "${1.5}", "${True}", "${[1, 2]}", "${math.pi}", "${lambda: 1}"])
+    fails(
+      () => expand(`<a><xacro:attribute name="k" value="${value}"/></a>`),
+      /xacro:attribute: the value of 'k' is not text but of type \w+: the official xacro stops on it .* Make it text, as in \$\{str\(\.\.\.\)\}/,
+    );
+  assert.match(expand(`<a><xacro:attribute name="k" value="\${1} m"/></a>`), /<a k="1 m"\/>/);
+  assert.match(expand(`<a><xacro:attribute name="k" value="\${str(1.5)}"/></a>`), /<a k="1.5"\/>/);
   const ns = expandXacro(
     "/a.xacro",
     memFs({
@@ -421,6 +536,70 @@ test("xacro:element, xacro:attribute, targetNamespace, comments and text", () =>
     }),
   );
   assert.deepEqual(ns.root.attrs, { "xmlns:extra": "urn:e", xmlns: "urn:x" });
+});
+
+test("macro parameters, names in any script and the white space of $(eval ...)", () => {
+  /** @param {string} params @param {string} [call] */
+  const m = (params, call = "<xacro:m/>") =>
+    expand(`<xacro:macro name="m" params="${params}"><b v="\${a}"/></xacro:macro>${call}`);
+  // "a:=" with nothing behind it is no default: the parameter must be given.
+  fails(() => m("a:="), /Undefined parameters \[a\] in call of macro m/);
+  fails(() => m("a:= "), /Undefined parameters \[a\] in call of macro m/);
+  assert.match(m("a:=", `<xacro:m a="7"/>`), /<b v="7"\/>/);
+  assert.match(m("a:==1"), /<b v="=1"\/>/);
+  assert.match(m("a:=1 a:=2"), /<b v="2"\/>/);
+  assert.match(m(" a ", `<xacro:m a="1"/>`), /<b v="1"\/>/);
+  // White space and nothing else: the official xacro stops on it with an error of Python's.
+  for (const params of [" ", "   ", "&#9;", "&#10;"])
+    fails(
+      () => m(params),
+      /xacro:macro m: params holds white space and no parameter: the official xacro stops on it \(IndexError: list index out of range\)\. Leave params out/,
+    );
+  assert.match(expand(`<xacro:macro name="m" params=""><b/></xacro:macro><xacro:m/>`), /<b\/>/);
+
+  // A property, a parameter and an argument have a name in any script.
+  /** @param {string} name */
+  const p = (name) => expand(`<xacro:property name="${name}" value="3"/><b v="\${${name} * 2}"/>`);
+  for (const name of ["gr\u00f6\u00dfe", "\u03c0", "\u540d\u524d", "x\u00b7", "_", "match"])
+    assert.match(p(name), /<b v="6"\/>/, name);
+  assert.match(
+    expand(
+      `<xacro:macro name="m" params="\u00e9"><b v="\${\u00e9}"/></xacro:macro><xacro:m \u00e9="4"/>`,
+    ),
+    /<b v="4"\/>/,
+  );
+  assert.match(
+    expand(`<xacro:arg name="gr\u00f6\u00dfe" default="2"/><b v="$(arg gr\u00f6\u00dfe)"/>`),
+    /<b v="2"\/>/,
+  );
+  // Python reads a name in NFKC, so one that it would read as another is none:
+  // a full-width x, a ligature, the feminine ordinal. Nor is a keyword.
+  for (const name of ["\uff58", "\ufb01", "\u00aa", "\u00b7x", "a b", " a", "a\u00a0", "None"])
+    fails(
+      () => expand(`<xacro:property name="${name}" value="3"/>`),
+      /Property names must be valid python identifiers/,
+    );
+  for (const name of ["async", "await", "lambda", "True"])
+    fails(
+      () => expand(`<xacro:property name="${name}" value="3"/>`),
+      /Property names must be valid python identifiers/,
+    );
+
+  // $(eval ...) goes to Python's eval(), which skips the spaces and the tabs
+  // in front and nothing else. ${...} is stripped as str.strip() does it.
+  assert.match(expand(`<b v="$(eval    1 + 1  )"/>`), /<b v="2"\/>/);
+  assert.match(expand(`<b v="$(eval &#9;1 + 1&#9;)"/>`), /<b v="2"\/>/);
+  assert.match(expand(`<b v="$(eval &#10;1 + 1&#10;)"/>`), /<b v="2"\/>/);
+  assert.match(expand(`<b v="$(eval 1 + 1 # two)"/>`), /<b v="2"\/>/);
+  fails(() => expand(`<b v="$(eval &#10; 1 + 1)"/>`), /IndentationError: unexpected indent/);
+  fails(() => expand(`<b v="$(eval 1 +&#10;1)"/>`), /SyntaxError: invalid syntax/);
+  fails(
+    () => expand(`<b v="$(eval \u00a01 + 1)"/>`),
+    /SyntaxError: invalid non-printable character U\+00A0/,
+  );
+  assert.match(expand(`<b v="\${\u00a0 1 + 1 \u2003}"/>`), /<b v="2"\/>/);
+  assert.match(expand(`<b v="\${&#10; 1 + 1&#10;}"/>`), /<b v="2"\/>/);
+  fails(() => expand(`<b v="\${1 +\u00a01}"/>`), /invalid non-printable character U\+00A0/);
 });
 
 test("serialisation follows xacro's pretty printer, conversion keeps lines and files", () => {
@@ -454,6 +633,23 @@ test("the document reader: syntax errors with positions, normalisation, entities
     ['<a b="x/>', /unterminated value/],
     ["<a>&bogus;</a>", /unknown entity/],
     ["<a>&#xFFFFFFF;</a>", /bad character reference/],
+    ["<a>&#x110000;</a>", /bad character reference &#x110000;$/],
+    // What XML does not allow, as expat refuses it: written out, or referred to.
+    ["<a>x\x01y</a>", /a character that XML does not allow \(U\+0001\)/],
+    ['<a v="\x00"/>', /a character that XML does not allow \(U\+0000\)/],
+    ["<a><!-- \x0b --></a>", /a character that XML does not allow \(U\+000B\)/],
+    ["<a>\x0c</a>", /a character that XML does not allow \(U\+000C\)/],
+    ["<a>\x1f</a>", /a character that XML does not allow \(U\+001F\)/],
+    ["<a>\ufffe</a>", /a character that XML does not allow \(U\+FFFE\)/],
+    ["<a>\uffff</a>", /a character that XML does not allow \(U\+FFFF\)/],
+    ["<a>\ud83d</a>", /a character that XML does not allow \(U\+D83D\)/],
+    ["<a>\ude00x</a>", /a character that XML does not allow \(U\+DE00\)/],
+    ["<a>&#x1;</a>", /bad character reference &#x1;: XML does not allow that character/],
+    ["<a>&#0;</a>", /bad character reference &#0;: XML does not allow/],
+    ['<a v="&#xB;"/>', /bad character reference &#xB;: XML does not allow/],
+    ["<a>&#xD83D;&#xDE00;</a>", /bad character reference &#xD83D;: XML does not allow/],
+    ["<a>&#xFFFE;</a>", /bad character reference &#xFFFE;: XML does not allow/],
+    ["<a>&#65535;</a>", /bad character reference &#65535;: XML does not allow/],
     ["<a>a & b</a>", /bare '&'/],
     ["<a><!-- x </a>", /unterminated comment/],
     ["<a><![CDATA[x</a>", /unterminated CDATA/],
@@ -468,10 +664,28 @@ test("the document reader: syntax errors with positions, normalisation, entities
     '﻿<?xml version="1.0"?>\r\n<!DOCTYPE robot>\r\n<a v="x\ty\nz" w="&#65;&#x42;&lt;"><?pi skip?>t&gt;</a>\r\n<!-- trailing -->',
   );
   assert.deepEqual(el.attrs, { v: "x y z", w: "AB<" });
-  assert.deepEqual(el.children, [{ type: "text", value: "t>" }]);
+  assert.deepEqual(el.children, [
+    { type: "pi", target: "pi", data: "skip" },
+    { type: "text", value: "t>" },
+  ]);
+  assert.deepEqual(el.prolog, [{ type: "doctype", name: "robot", publicId: "", systemId: "" }]);
+  assert.deepEqual(el.epilog, [{ type: "comment", value: " trailing " }]);
   const copy = cloneNode(el);
   copy.attrs.v = "changed";
   assert.equal(el.attrs.v, "x y z");
+  // The line and the column of a character that XML does not allow.
+  assert.throws(
+    () => parseDocument("<a>\n  <b/>\n  x\x01\n</a>", "f.xml"),
+    (/** @type {unknown} */ e) => e instanceof XmlSyntaxError && e.line === 3 && e.col === 4,
+  );
+  // Next to each of them, what XML does allow: expat takes these too.
+  const edge = parseDocument(
+    '<a v="&#x9;&#xA;&#xD;&#x20;&#x7F;&#x85;&#xD7FF;&#xE000;&#xFFFD;&#x10000;&#x10FFFF;">\x7f\x85\ud7ff\ue000\ufffd\ufeff\u{1f600}\u{10ffff}</a>',
+  );
+  assert.equal(edge.attrs.v, "\t\n\r \x7f\x85\ud7ff\ue000\ufffd\u{10000}\u{10ffff}");
+  assert.deepEqual(edge.children, [
+    { type: "text", value: "\x7f\x85\ud7ff\ue000\ufffd\ufeff\u{1f600}\u{10ffff}" },
+  ]);
 });
 
 test("looksLikeXacro tells plain URDF from xacro", () => {

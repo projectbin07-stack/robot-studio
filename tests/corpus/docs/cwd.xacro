@@ -1,0 +1,7 @@
+<?xml version="1.0"?>
+<!-- Documentation section "Including files": $(cwd) is the directory the
+     xacro process was started in, here the top of the repository. -->
+<robot name="docs_cwd" xmlns:xacro="http://www.ros.org/wiki/xacro">
+  <xacro:include filename="$(cwd)/tests/corpus/docs/parts/second.xacro"/>
+  <cwd value="$(cwd)" included="${second_only}"/>
+</robot>

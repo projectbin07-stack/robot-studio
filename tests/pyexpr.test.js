@@ -106,7 +106,7 @@ test("strings, containers and comparisons behave like Python", () => {
     py("'{:.2f}|{:d}|{:g}|{:.1%}|{{}}'.format(2.675, 7, 0.5, 0.25)"),
     "2.67|7|0.5|25.0%|{}",
   );
-  assert.throws(() => py("'{:x}'.format(1)"), /not supported/);
+  assert.equal(py("'{:x}|{:>6}|{!r}'.format(255, 'a', 'b')"), "ff|     a|'b'");
   assert.throws(() => py("'{:d}'.format(1.5)"), /Unknown format code/);
   assert.throws(() => py("'{}{}'.format(1)"), /out of range/);
   assert.equal(
@@ -132,7 +132,9 @@ test("strings, containers and comparisons behave like Python", () => {
   assert.equal(py("dict(dict(a=1), b=2)"), "{'a': 1, 'b': 2}");
   assert.equal(py("dict(a=1).get('a'), dict(a=1).get('z')"), "(1, None)");
   assert.equal(py("list(dict(a=1, b=2).keys()) + list(dict(a=1).values())"), "['a', 'b', 1]");
-  assert.equal(py("dict(a=1).items()"), "[('a', 1)]");
+  // keys(), values() and items() are views, as in Python 3: list() makes a list of one.
+  assert.equal(py("dict(a=1).items()"), "dict_items([('a', 1)])");
+  assert.equal(py("dict(a=1).keys(), dict(a=1).values()"), "(dict_keys(['a']), dict_values([1]))");
   assert.equal(py("[1, 2].index(2), [1, 1].count(1)"), "(1, 2)");
   assert.throws(() => py("[1].index(5)"), /is not in list/);
   assert.throws(() => py("dict(a=1)['b']"), /KeyError/);
@@ -142,7 +144,10 @@ test("strings, containers and comparisons behave like Python", () => {
   assert.throws(() => py("5[0:1]"), /not subscriptable/);
   assert.throws(() => py("[1][::0]"), /step cannot be zero/);
   assert.throws(() => py("dict([1])"), /TypeError|ValueError/);
-  assert.throws(() => py("dict([(1, 2, 3)])"), /wrong length/);
+  assert.throws(
+    () => py("dict([(1, 2, 3)])"),
+    /ValueError: dictionary update sequence element #0 has length 3; 2 is required/,
+  );
   assert.throws(() => py("dict(1, 2)"), /at most 1/);
   assert.throws(() => py("{[1]: 2}"), /unhashable/);
   assert.equal(
@@ -238,7 +243,8 @@ test("builtins and math functions exposed by xacro", () => {
     ),
     "(range(0, 3), range(1, 6, 2), [3, 2, 1], 4)",
   );
-  assert.throws(() => py("python.range()"), /expected 1 to 3/);
+  assert.throws(() => py("python.range()"), /TypeError: range expected at least 1 argument, got 0/);
+  assert.throws(() => py("python.range(1, 2, 3, 4)"), /TypeError: range expected at most 3/);
   assert.throws(() => py("python.range(1, 2, 0)"), /must not be zero/);
   assert.equal(py("list(python.zip([1, 2], 'ab')), python.zip()"), "([(1, 'a'), (2, 'b')], [])");
   assert.equal(
@@ -287,7 +293,9 @@ test("builtins and math functions exposed by xacro", () => {
   assert.throws(() => py("factorial(1.5)"), /must be an integer/);
   assert.throws(() => py("sin(1, 2)"), /takes 1 argument/);
   assert.throws(() => py("sin(x=1)"), /no keyword arguments/);
-  assert.throws(() => py("math.nosuch"), /has no attribute/);
+  // math, python and xacro are namespaces of xacro: a name they lack is a NameError.
+  assert.throws(() => py("math.nosuch"), /NameError: name 'nosuch' is not defined \(in math\)/);
+  assert.throws(() => py("python.eval"), /NameError: name 'eval' is not defined \(in python\)/);
   assert.throws(() => py("nosuch"), /NameError: name 'nosuch' is not defined/);
   assert.throws(() => py("1()"), /'int' object is not callable/);
 });
@@ -301,7 +309,17 @@ test("anything outside the grammar is rejected, never executed", () => {
     ["{1: 2, 3: 4 for x in [1]}", /for loops outside a comprehension/],
     ["sum(x for x in [1], 2)", /generator expression must be in parentheses/],
     ["sum(1, x for x in [1])", /generator expression must be in parentheses/],
-    ["[x for x [1]]", /expected 'in'/],
+    ["[x for x 1]", /expected 'in'/],
+    ["[x for x [1]]", /a comprehension that assigns to an item or an attribute is not supported/],
+    ["[0 for x[0] in [1]]", /a comprehension that assigns to an item or an attribute/],
+    ["[0 for (a, b.c) in [1]]", /its 'for' can only name variables/],
+    ["[a for *a, b in [[1, 2]]]", /starred items are not supported/],
+    ["[a for (b, *a) in [[1, 2]]]", /starred items are not supported/],
+    [
+      "lambda x, /: x",
+      /positional-only parameters \(a '\/' among those of a lambda\) are not supported/,
+    ],
+    ["lambda /: 1", /positional-only parameters/],
     ["[x for 1 in [1]]", /unexpected '1'/],
     ["lambda *a: a", /starred parameters/],
     ["lambda **k: k", /starred parameters/],
@@ -313,7 +331,8 @@ test("anything outside the grammar is rejected, never executed", () => {
     ["(y := 1)", /assignment expressions/],
     ["__import__('os')", /invalid name/],
     ["().__class__", /invalid name/],
-    ["'a'._private", /private attribute/],
+    // A name with one underscore is only a name that a str does not have.
+    ["'a'._private", /AttributeError: 'str' object has no attribute '_private'/],
     ["f'{1}'", /f-strings/],
     ["b'x'", /bytes/],
     ["1j", /complex/],
@@ -329,8 +348,6 @@ test("anything outside the grammar is rejected, never executed", () => {
     ["f(**a)", /starred/],
     ["{**a}", /dict unpacking/],
     ["{1, 2}", /set literals/],
-    ["1 # comment", /comments/],
-    ["1 + \\\n 2", /line continuation/],
     ["'unterminated", /unterminated string/],
     ["007", /leading zeros/],
     ["1abc", /invalid number/],
@@ -355,6 +372,80 @@ test("anything outside the grammar is rejected, never executed", () => {
       src,
     );
   }
+});
+
+test("white space, lines and comments are read as Python's tokenizer reads them", () => {
+  // One line, which brackets and a backslash at its end carry over more.
+  assert.equal(py("(1 +\n 1)"), "2");
+  assert.equal(py("[1,\n\n 2]"), "[1, 2]");
+  assert.equal(py("1 + \\\n   1"), "2");
+  assert.equal(py("'a' \\\n 'b'"), "ab");
+  assert.equal(py("'a\\\nb'"), "ab");
+  assert.throws(() => py("1 +\n1"), /SyntaxError/);
+  assert.throws(() => py("1\n+ 1"), /SyntaxError: invalid syntax/);
+  assert.throws(() => py("1 + \\ \n1"), /unexpected character after line continuation/);
+  assert.throws(() => py("1 \\"), /unexpected EOF/);
+  // A comment runs to the end of its line, and a line of nothing else is no line.
+  assert.equal(py("1 + 1 # two"), "2");
+  assert.equal(py("# what it is\n1 + 1\n# and what it was"), "2");
+  assert.equal(py("[1, # one\n 2]"), "[1, 2]");
+  assert.equal(py("'#' # not a comment in a string"), "#");
+  assert.throws(() => py("1 # one\n+ 1"), /SyntaxError: invalid syntax/);
+  // After a first line that is a comment the expression may not be indented.
+  assert.throws(() => py("# c\n 1"), /IndentationError: unexpected indent/);
+  assert.throws(() => py("# c\n\\\n 1"), /IndentationError: unexpected indent/);
+  assert.equal(py("# c\n\\\n1"), "1");
+  // An indented line after the expression's own: Python's parser meets the
+  // end of the first line before the indent, so an expression that is not
+  // complete there is a SyntaxError, and a complete one an IndentationError.
+  assert.throws(() => py("1\n 2"), /IndentationError: unexpected indent/);
+  assert.throws(() => py("1,\n 2"), /IndentationError: unexpected indent/);
+  assert.throws(() => py("[1,\n 2]\n 3"), /IndentationError: unexpected indent/);
+  assert.throws(() => py("1\n \\\n2"), /IndentationError: unexpected indent/);
+  assert.throws(() => py("1 +\n 2"), /SyntaxError: /);
+  assert.throws(() => py("not\n 1"), /SyntaxError: /);
+  assert.throws(() => py("1 if\n 1 else 2"), /SyntaxError: /);
+  assert.throws(() => py("1 +\n \\\n2"), /SyntaxError: /);
+  // What stands on the indented line is not read: its own errors are not reported.
+  assert.throws(() => py("1\n 'a"), /IndentationError: unexpected indent/);
+  assert.throws(() => py("1\n $"), /IndentationError: unexpected indent/);
+  // \r\n and \r end a line as \n does, in a string too.
+  assert.equal(py("(1 +\r\n 1)"), "2");
+  assert.equal(py("1 + \\\r\n1"), "2");
+  assert.throws(() => py("'a\rb'"), /unterminated string literal/);
+  // White space is a space, a tab or a form feed. xacro strips the two ends
+  // of an expression with str.strip(), which knows more of it.
+  assert.equal(py("1\t+\f1"), "2");
+  assert.equal(py("\u00a0\u2003 1 + 1 \u2028\u0085"), "2");
+  assert.throws(() => py("1 +\u00a01"), /SyntaxError: invalid non-printable character U\+00A0/);
+  assert.throws(() => py("1 +\u20031"), /invalid non-printable character U\+2003/);
+  assert.throws(() => py("1 +\u20281"), /invalid non-printable character U\+2028/);
+  // A byte order mark is no white space to Python, at the ends either.
+  assert.throws(() => py("\ufeff1 + 1"), /invalid non-printable character U\+FEFF/);
+  assert.throws(() => py("1 \u00d7 2"), /SyntaxError: invalid character '\u00d7' \(U\+00D7\)/);
+});
+
+test("names are Python's identifiers, in any script and read in NFKC", () => {
+  assert.equal(py("(lambda gr\u00f6\u00dfe: gr\u00f6\u00dfe + 1)(2)"), "3");
+  assert.equal(py("[\u540d\u524d * 2 for \u540d\u524d in [1, 2]]"), "[2, 4]");
+  assert.equal(py("\u03c0 * 2", { "\u03c0": 3n }), "6");
+  // Two spellings of one name: the full-width x is x, the ligature is "fi".
+  assert.equal(py("(lambda \uff58: x)(7)"), "7");
+  assert.equal(py("python.dict(\ufb01=1) == python.dict(fi=1)"), "True");
+  assert.equal(py("(lambda a\u0301: \u00e1)(1)"), "1");
+  // A middle dot or a digit of another script may follow a letter, not start a name.
+  assert.equal(py("(lambda a\u00b7b, x\u0661: a\u00b7b + x\u0661)(1, 2)"), "3");
+  assert.throws(() => py("(lambda \u00b7a: 1)(1)"), /SyntaxError: invalid character '\u00b7'/);
+  assert.throws(() => py("\u0661x"), /SyntaxError: invalid character '\u0661'/);
+  assert.throws(() => py("\u00bd"), /SyntaxError: invalid character '\u00bd' \(U\+00BD\)/);
+  assert.throws(() => py("1 + \u{1f600}"), /invalid character '\u{1f600}' \(U\+1F600\)/u);
+  assert.throws(() => py("\u00e9"), /NameError: name '\u00e9' is not defined/);
+  assert.throws(() => py("'x'.\u00fcpper()"), /AttributeError/);
+  // The underscores of another script are underscores once read: still refused.
+  assert.throws(() => py("''._\uff3fclass__"), /invalid name/);
+  // A keyword in another spelling is no keyword to Python's parser, and what
+  // it makes of the name changed with 3.13: refused.
+  assert.throws(() => py("\uff34rue"), /the keyword 'True' in another spelling is not supported/);
 });
 
 test("tokenizer and parser details", () => {
@@ -482,8 +573,19 @@ test("lambda: arguments, defaults, closures, and as a key", () => {
     ["(lambda a: a)(1, a=2)", /multiple values for argument 'a'/],
     ["sorted([1], cmp=1)", /'cmp' is an invalid keyword argument for sort\(\)/],
     ["sorted([1], [2])", /sorted expected 1 argument, got 2/],
-    ["max([1], default=0)", /unexpected keyword argument 'default'/],
+    ["max([1], nosuch=0)", /unexpected keyword argument 'nosuch'/],
+    [
+      "max(1, 2, default=0)",
+      /Cannot specify a default for max\(\) with multiple positional arguments/,
+    ],
     ["sorted([1, 'a'])", /'<' not supported between instances/],
+    // Where a sort puts what has no order depends on the pairs it compares,
+    // which differ from one version of Python to the next.
+    ["sorted([3.0, nan, 1.0])", /ValueError: sorting values that have no order among them/],
+    ["sorted([1, 2], key=lambda v: nan)", /sorting values that have no order among them/],
+    ["sorted([(1, nan), (1, 2.0)])", /sorting values that have no order among them/],
+    ["(lambda a: a.sort())([2.0, nan, 1.0])", /sorting values that have no order among them/],
+    ["sorted([python.set([1]), python.set([2])])", /sorting values that have no order among them/],
     ["sorted([1, 2], key=3)", /'int' object is not callable/],
   ]);
   for (const [src, re] of errors) assert.throws(() => py(src), re, src);
@@ -495,10 +597,15 @@ test("an expression cannot hang or overflow the page", () => {
     () => py("(lambda f: f(f))(lambda f: f(f))"),
     /RecursionError: maximum recursion depth/,
   );
-  // A comprehension over a product of ranges stops at the work limit.
+  // A comprehension over a product of ranges stops at the size of a list,
   assert.throws(
     () => py("[0 for a in range(100000) for b in range(100000)]"),
-    /MemoryError: the expression does too much work/,
+    /MemoryError: more than 1000000 items in a list, tuple, dict or set/,
+  );
+  // and one that keeps nothing stops at the work limit.
+  assert.throws(
+    () => py("[0 for a in range(100000) for b in range(100000) if b < 0]"),
+    /MemoryError: the expression does too much work \(more than 10000000 steps\)/,
   );
   // The count starts again with each expression: after the failure above
   // (which left nothing to spend) an ordinary comprehension still works.

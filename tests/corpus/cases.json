@@ -51,6 +51,10 @@
     }
   },
   {
+    "id": "feature-yaml-values",
+    "entry": "tests/corpus/features/yaml_values.xacro"
+  },
+  {
     "id": "feature-comprehensions",
     "entry": "tests/corpus/features/comprehensions.xacro"
   },
@@ -287,5 +291,158 @@
   {
     "id": "builder-arm-6dof",
     "entry": "tests/corpus/builder/arm-6dof.urdf.xacro"
+  },
+  {
+    "id": "docs-introduction",
+    "entry": "tests/corpus/docs/introduction.xacro"
+  },
+  {
+    "id": "docs-arguments-and-properties",
+    "entry": "tests/corpus/docs/arguments_and_properties.xacro"
+  },
+  {
+    "id": "docs-arguments-given",
+    "entry": "tests/corpus/docs/arguments_and_properties.xacro",
+    "args": {
+      "width": "1.5",
+      "label": "demo"
+    }
+  },
+  {
+    "id": "docs-expressions",
+    "entry": "tests/corpus/docs/expressions.xacro"
+  },
+  {
+    "id": "docs-python-namespace",
+    "entry": "tests/corpus/docs/python_namespace.xacro"
+  },
+  {
+    "id": "docs-sets",
+    "entry": "tests/corpus/docs/sets.xacro"
+  },
+  {
+    "id": "docs-xacro-namespace",
+    "entry": "tests/corpus/docs/xacro_namespace.xacro"
+  },
+  {
+    "id": "docs-evaluation-order",
+    "entry": "tests/corpus/docs/evaluation_order.xacro"
+  },
+  {
+    "id": "docs-rospack-commands",
+    "entry": "tests/corpus/docs/rospack_commands.xacro",
+    "packages": {
+      "docs_demo": "tests/corpus/docs/pkg/docs_demo"
+    }
+  },
+  {
+    "id": "docs-rospack-commands-given",
+    "entry": "tests/corpus/docs/rospack_commands.xacro",
+    "packages": {
+      "docs_demo": "tests/corpus/docs/pkg/docs_demo"
+    },
+    "args": {
+      "my_argument": "from the command line",
+      "mesh": "arm.dae"
+    }
+  },
+  {
+    "id": "docs-escaping",
+    "entry": "tests/corpus/docs/escaping.xacro"
+  },
+  {
+    "id": "docs-property-blocks",
+    "entry": "tests/corpus/docs/property_blocks.xacro"
+  },
+  {
+    "id": "docs-macros",
+    "entry": "tests/corpus/docs/macros.xacro"
+  },
+  {
+    "id": "docs-default-parameters",
+    "entry": "tests/corpus/docs/default_parameters.xacro"
+  },
+  {
+    "id": "docs-scopes",
+    "entry": "tests/corpus/docs/scopes.xacro"
+  },
+  {
+    "id": "docs-include",
+    "entry": "tests/corpus/docs/include.xacro",
+    "packages": {
+      "docs_demo": "tests/corpus/docs/pkg/docs_demo"
+    }
+  },
+  {
+    "id": "docs-load-yaml",
+    "entry": "tests/corpus/docs/load_yaml.xacro",
+    "packages": {
+      "docs_demo": "tests/corpus/docs/pkg/docs_demo"
+    }
+  },
+  {
+    "id": "docs-cwd",
+    "entry": "tests/corpus/docs/cwd.xacro"
+  },
+  {
+    "id": "docs-conditionals",
+    "entry": "tests/corpus/docs/conditionals.xacro"
+  },
+  {
+    "id": "docs-loops",
+    "entry": "tests/corpus/docs/loops.xacro"
+  },
+  {
+    "id": "docs-comments",
+    "entry": "tests/corpus/docs/comments.xacro"
+  },
+  {
+    "id": "error-docs-lazy-self-reference",
+    "entry": "tests/corpus/docs/errors/lazy_self_reference.xacro"
+  },
+  {
+    "id": "error-docs-braces-in-expression",
+    "entry": "tests/corpus/docs/errors/braces_in_expression.xacro"
+  },
+  {
+    "id": "error-docs-local-property-outside",
+    "entry": "tests/corpus/docs/errors/local_property_outside.xacro"
+  },
+  {
+    "id": "error-docs-local-macro-outside",
+    "entry": "tests/corpus/docs/errors/local_macro_outside.xacro"
+  },
+  {
+    "id": "error-docs-caret-without-outer",
+    "entry": "tests/corpus/docs/errors/caret_without_outer.xacro"
+  },
+  {
+    "id": "error-docs-python-true",
+    "entry": "tests/corpus/docs/errors/python_true.xacro"
+  },
+  {
+    "id": "error-docs-double-dollar",
+    "entry": "tests/corpus/docs/errors/double_dollar.xacro"
+  },
+  {
+    "id": "error-docs-nested-command",
+    "entry": "tests/corpus/docs/errors/nested_command.xacro",
+    "packages": {
+      "docs_demo": "tests/corpus/docs/pkg/docs_demo"
+    }
+  },
+  {
+    "id": "error-docs-undefined-argument",
+    "entry": "tests/corpus/docs/errors/undefined_argument.xacro"
+  },
+  {
+    "id": "docs-unsupported-complex",
+    "entry": "tests/corpus/docs/unsupported/complex.xacro",
+    "unsupported": "complex numbers are not supported"
+  },
+  {
+    "id": "docs-unsupported-set-order",
+    "entry": "tests/corpus/docs/unsupported/set_order.xacro",
+    "unsupported": "the order of a set's items is not defined"
   }
 ]

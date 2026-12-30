@@ -1,0 +1,13 @@
+<?xml version="1.0" ?>
+<!-- Documentation section "Including files", xacro:include: by package, by
+     a name relative to the including file, and into a namespace. -->
+<robot name="docs_include">
+  <!-- names of an included file are simply there -->
+  <included deeper="from parts/nested" from_package="found through @ROOT@/tests/corpus/docs/pkg/docs_demo" size="0.4"/>
+  <part name="a" source="docs_demo"/>
+  <part name="b" size="0.4" source="parts/other.xacro"/>
+  <namespaced deeper="from parts/nested" local="local" size="0.4"/>
+  <part name="c" size="0.4" source="parts/other.xacro"/>
+  <second first_only="from the first file" second_only="from the second file" size="0.9"/>
+  <relative_include read="the file beside the caller"/>
+</robot>

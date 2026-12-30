@@ -1,0 +1,51 @@
+<?xml version="1.0"?>
+<!-- Documentation section "Scopes and namespaces": macros, properties and
+     arguments are named apart; a macro opens a scope of its own. -->
+<robot name="docs_scopes" xmlns:xacro="http://www.ros.org/wiki/xacro">
+  <!-- one name, three things -->
+  <xacro:arg name="gripper" default="the argument"/>
+  <xacro:property name="gripper" value="the property"/>
+  <xacro:macro name="gripper" params="size">
+    <gripper size="${size}" property="${gripper}" argument="$(arg gripper)"/>
+  </xacro:macro>
+  <xacro:gripper size="1"/>
+
+  <!-- what a macro defines stays inside it, and hides the outer name there -->
+  <xacro:property name="level" value="outer"/>
+  <xacro:macro name="helper"><helper from="outside"/></xacro:macro>
+  <xacro:macro name="inner_scope">
+    <seen before="${level}"/>
+    <xacro:property name="level" value="inner"/>
+    <xacro:property name="only_inside" value="1"/>
+    <seen after="${level}" only_inside="${only_inside}"/>
+    <xacro:macro name="helper"><helper from="inside"/></xacro:macro>
+    <xacro:helper/>
+    <xacro:macro name="deeper">
+      <xacro:property name="level" value="innermost"/>
+      <seen deeper="${level}" only_inside="${only_inside}"/>
+    </xacro:macro>
+    <xacro:deeper/>
+    <seen after_deeper="${level}"/>
+  </xacro:macro>
+  <xacro:inner_scope/>
+  <seen outside="${level}"/>
+  <xacro:helper/>
+
+  <!-- scope="parent" and scope="global" define the property further out -->
+  <xacro:macro name="multiply" params="a b">
+    <xacro:property name="result" value="${a * b}" scope="parent"/>
+  </xacro:macro>
+  <xacro:multiply a="6" b="7"/>
+  <returned result="${result}"/>
+
+  <xacro:macro name="set_deep">
+    <xacro:property name="to_parent" value="set two levels down" scope="parent"/>
+    <xacro:property name="to_global" value="set two levels down" scope="global"/>
+  </xacro:macro>
+  <xacro:macro name="middle">
+    <xacro:set_deep/>
+    <middle to_parent="${to_parent}" to_global="${to_global}"/>
+  </xacro:macro>
+  <xacro:middle/>
+  <top to_global="${to_global}"/>
+</robot>

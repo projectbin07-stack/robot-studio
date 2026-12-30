@@ -1,0 +1,6 @@
+<?xml version="1.0" ?>
+<!-- "Available functions and symbols" lists python.set. The order in which
+     Python gives the items of a set of numbers follows from its hash table. -->
+<robot name="docs_set_order">
+  <set value="[10, 20, 30]"/>
+</robot>

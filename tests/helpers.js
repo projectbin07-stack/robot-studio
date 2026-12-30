@@ -28,7 +28,7 @@ const { builtins } = makeBuiltins({ warn: () => {} });
 export function py(src, vars = {}) {
   const scope = {
     /** @param {string} n */
-    lookup: (n) => (n in vars ? vars[n] : (builtins.get(n) ?? NOT_FOUND)),
+    lookup: (n) => (Object.hasOwn(vars, n) ? vars[n] : (builtins.get(n) ?? NOT_FOUND)),
   };
   return pyStr(evalExpression(src, scope));
 }

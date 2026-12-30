@@ -1,0 +1,10 @@
+<?xml version="1.0" ?>
+<!-- Documentation section "Available functions and symbols": the functions
+     of the xacro namespace. The message functions print and give an empty
+     string. -->
+<robot name="docs_xacro_namespace">
+  <dotify key="0.2" member="0.2" nested="0.05"/>
+  <messages error="[]" located="[]" message="[]" print_location="[]" quiet="[]" warning="[]"/>
+  <files absolute="/opt/meshes/base.stl" relative="@ROOT@/tests/corpus/docs/meshes/base.stl"/>
+  <tokens kept="['1', '', '2']" value="['a', 'b', 'c', 'd']"/>
+</robot>

@@ -1,0 +1,10 @@
+<?xml version="1.0" ?>
+<!-- Documentation section "Default parameter values": defaults written with
+     := and the caret that takes a property of the same name from outside. -->
+<robot name="docs_default_parameters">
+  <defaults N="None" none="True" text="some text" x="3" y="8" z="0"/>
+  <defaults N="5" none="False" text="given" x="10" y="8" z="0"/>
+  <carets missing="6" word="fallback" x="3" y="4"/>
+  <carets missing="6" word="given" x="1" y="5"/>
+  <carets missing="60" word="fallback" x="30" y="4"/>
+</robot>

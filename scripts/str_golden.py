@@ -59,9 +59,37 @@ OTHERS = [
 ]  # fmt: skip
 
 
+# The part of a string that a search looks at: start and end count
+# characters, also where one of them takes two UTF-16 units.
+WINDOW_STRINGS = ["", "a", "abcabc", "aXaXa", "aaaa", "\U0001f600a\U0001f600ab"]
+WINDOW_NEEDLES = ["a", "", "ab", "\U0001f600"]
+WINDOW_BOUNDS = [
+    "1", "-1", "0, 0", "1, 3", "3, 1", "None, 2", "2, None", "-3, -1", "100", "0, 100",
+    "True, False", "6, 6", "7", "-10**30, 10**30",
+]  # fmt: skip
+WINDOW_OTHERS = [
+    ".find('a', 'x')", ".find('a', 1.0)", ".find('a', 1, 2, 3)", ".count('a', [1])",
+    ".endswith('a', None, 1.5)", ".startswith(('b', 'a'), 1)", ".endswith(('a', ''), 0, -1)",
+    ".startswith((), 1)", ".find(1, 2)", ".startswith(1, 2)", ".count('', 10**30)",
+]  # fmt: skip
+
+
+def window_calls() -> list[str]:
+    out = []
+    for needle in WINDOW_NEEDLES:
+        for bounds in WINDOW_BOUNDS:
+            for method in ("find", "rfind", "count", "startswith", "endswith"):
+                out.append(f".{method}({needle!r}, {bounds})")
+        for bounds in ("1", "0, 0", "-3, None"):
+            for method in ("index", "rindex"):
+                out.append(f".{method}({needle!r}, {bounds})")
+    return out + WINDOW_OTHERS
+
+
 def cases() -> list[dict[str, str]]:
     out = []
-    for expr in [repr(s) + call for s in STRINGS for call in CALLS] + OTHERS:
+    window = [repr(s) + call for s in WINDOW_STRINGS for call in window_calls()]
+    for expr in [repr(s) + call for s in STRINGS for call in CALLS] + OTHERS + window:
         try:
             out.append({"expr": expr, "value": str(eval(expr, {"__builtins__": {}}, {}))})
         except Exception as exc:  # noqa: BLE001

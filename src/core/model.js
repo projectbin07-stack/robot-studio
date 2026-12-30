@@ -146,7 +146,27 @@ export function loadModel(fs, entry, opts = {}) {
             m.line,
           ),
         );
-    } else root = parseDocument(text, path);
+    } else {
+      try {
+        root = parseDocument(text, path);
+      } catch (e) {
+        if (!(e instanceof XmlSyntaxError)) throw e;
+        // No XML to a reader that checks all of it, as the official xacro
+        // does. A URDF also goes to readers that check less, and files
+        // written by hand rely on that: read it their way, and say so. What
+        // is no XML to them either is the error that the catch below reports.
+        root = parseDocument(text, path, { lenient: true });
+        extra.push(
+          studioFinding(
+            "xml-not-well-formed",
+            "warning",
+            `Not well-formed XML: ${e.detail}. Robot Studio reads the file as a lenient URDF parser does; the official xacro and other strict XML readers refuse it.`,
+            e.file,
+            e.line,
+          ),
+        );
+      }
+    }
   } catch (e) {
     if (e instanceof XmlSyntaxError) {
       model.error = new XacroError(`XML is not well formed: ${e.detail}`, e.file, e.line);

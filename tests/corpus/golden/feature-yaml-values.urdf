@@ -1,0 +1,16 @@
+<?xml version="1.0" ?>
+<!-- What PyYAML makes of scalars, keys and merges, as a xacro sees it:
+     numbers in the bases of YAML 1.1, the words that are bools, tags, dates
+     and times (objects to Python, printed here one by one), keys that are
+     one key to a dict, and merge keys. -->
+<robot name="yaml_values">
+  <ints sum="1091" value="[12, -31, 8, 90, 1000, 5, 7]"/>
+  <floats last_is_nan="True" value="[1.5, -90.5, 1000.0, 0.5, '1e3', 685230.15, inf, -inf, nan]"/>
+  <words value="[True, False, True, False, 'y', 'n', None, None, None, 'yes', '~']"/>
+  <tagged bare="17" half="1.5" next="18" text="4242" value="{'int_text': 17, 'float_of_int': 3.0, 'text_of_int': '42', 'null_of_text': None, 'bool_any_case': True, 'bare': 16, 'octal': 15, 'degrees': 1.5707963267948966, 'radians': 1.5707963267948966}"/>
+  <dates day="2001-12-14" not_a_date="2001-1-1" same_day="True" text="2001-12-14" time="2001-12-14 21:59:43" utc="2001-12-14 01:02:03+00:00" zone="2001-12-14 21:59:43.100000-05:00"/>
+  <!-- in a list, so that the line breaks are written as \n -->
+  <scalars value="['one two\nthree', 'a b\n']"/>
+  <keys by_bool="bool" by_float="bool" count="2" one="bool" text="text" value="{1: 'bool', '1': 'text'}"/>
+  <merge arm="{'type': 'revolute', 'effort': 20, 'x': 0}" count="5" extra="1" limits="[1, 1]" names="['a', 'b']" type="revolute" z="5"/>
+</robot>

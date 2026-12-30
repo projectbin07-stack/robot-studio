@@ -36,6 +36,11 @@ function write(node, indent, out) {
     out.push(`${indent}<!--${node.value}-->\n`);
     return;
   }
+  if (node.type === "pi") {
+    // With the space minidom puts behind the target, data or none.
+    out.push(`${indent}<?${node.target} ${node.data}?>\n`);
+    return;
+  }
   let s = `${indent}<${node.name}`;
   for (const k of Object.keys(node.attrs).sort()) s += ` ${k}="${escAttr(node.attrs[k])}"`;
   const kids = node.children;
@@ -63,8 +68,16 @@ function write(node, indent, out) {
 export function serializeXml(root) {
   /** @type {string[]} */
   const out = ['<?xml version="1.0" ?>\n'];
-  for (const c of root.prolog ?? []) write(c, "", out);
+  for (const c of root.prolog ?? []) {
+    if (c.type !== "doctype") write(c, "", out);
+    // As minidom lays one out, with single quotes around the two identifiers.
+    else if (c.publicId)
+      out.push(`<!DOCTYPE ${c.name}\n  PUBLIC '${c.publicId}'\n  '${c.systemId}'>\n`);
+    else if (c.systemId) out.push(`<!DOCTYPE ${c.name}\n  SYSTEM '${c.systemId}'>\n`);
+    else out.push(`<!DOCTYPE ${c.name}>\n`);
+  }
   write(root, "", out);
+  for (const c of root.epilog ?? []) write(c, "", out);
   return out.join("");
 }
 

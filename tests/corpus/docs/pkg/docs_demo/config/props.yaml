@@ -1,0 +1,12 @@
+# Calibration of the demo arm
+name: demo_arm
+wheel:
+  radius: 0.05
+  width: 0.02
+offsets: [0.1, -0.1, 0.0]
+enabled: true
+joints:
+  - name: shoulder
+    limit: 1.5
+  - name: elbow
+    limit: 2.5

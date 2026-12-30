@@ -9,17 +9,43 @@
 // module's output with the official tool's output for every input.
 
 import { dirname, globToRegExp, isAbsolute, join, normalize } from "../paths.js";
-import { cloneNode, elementChildren, parseDocument, XmlSyntaxError } from "./dom.js";
+import {
+  cloneNode,
+  elementChildren,
+  nodeCount,
+  parseDocument,
+  setAttr,
+  XmlSyntaxError,
+} from "./dom.js";
 import {
   NOT_FOUND,
-  DotDict,
   PyModule,
+  YAML_DICT,
   callValue,
   evalExpression,
+  fn,
   iterate,
   makeBuiltins,
+  yamlWrap,
 } from "./pyeval.js";
-import { PyDict, PyError, PyFunction, pyStr, truthy } from "./pyvalue.js";
+import {
+  LIMITS,
+  PyDict,
+  PyError,
+  PyFunction,
+  hostError,
+  itemCount,
+  pyRepr,
+  pyStr,
+  scanFloat,
+  scanInt,
+  setWorkPool,
+  workLeft,
+  spend,
+  textLength,
+  truthy,
+  typeName,
+} from "./pyvalue.js";
 import { NameSpace, Table } from "./table.js";
 import { parseYaml, YamlError } from "../yaml.js";
 
@@ -66,6 +92,7 @@ const YAML_UNITS = /** @type {Record<string, number>} */ ({
  * @property {XacroMessage[]} messages warnings and xacro.message() output
  * @property {string[]} files every file read, entry first
  * @property {Record<string, string>} args final argument values (defaults included)
+ * @property {number} steps the work the expansion took, of the LIMITS.document steps a document may take
  */
 
 /** @typedef {{ name: string, file: string, line: number }} Frame */
@@ -92,7 +119,27 @@ export class XacroError extends Error {
  * @property {string} name
  * @property {string[]} params in order, block params with their * or ** prefix
  * @property {Map<string, [string | null, string | null]>} defaults param -> [forward name, default text]
+ * @property {number} size nodes in the body, which every call copies
  */
+
+/**
+ * Adds `nodes` to `out` one by one: an array has room for any number, the
+ * arguments of a call (out.push(...nodes)) for about a hundred thousand.
+ * @param {XNode[]} out
+ * @param {XNode[]} nodes
+ */
+function append(out, nodes) {
+  for (const n of nodes) out.push(n);
+}
+
+/**
+ * A long trace keeps its two ends: where the error is, and where it started.
+ * @param {string[]} trace
+ */
+function shorten(trace) {
+  if (trace.length <= 24) return trace;
+  return [...trace.slice(0, 12), `... ${trace.length - 20} more ...`, ...trace.slice(-8)];
+}
 
 const DEFAULT_VALUE = String.raw`\$\{.*?\}|\$\(.*?\)|(?:'.*?'|".*?"|[^\s'"]+)+|`;
 const RE_MACRO_ARG = new RegExp(
@@ -123,9 +170,29 @@ const PY_KEYWORDS = new Set(
   ),
 );
 
-/** @param {PyValue} name */
+/**
+ * A name Python takes for an identifier and reads as it is written:
+ * letters of any script, and none that Python would turn into another
+ * (it reads names in NFKC, and xacro wants the name it gets back to be
+ * the one it gave).
+ * @param {PyValue} name
+ */
 const isValidName = (name) =>
-  typeof name === "string" && /^[A-Za-z_][A-Za-z0-9_]*$/.test(name) && !PY_KEYWORDS.has(name);
+  typeof name === "string" &&
+  /^[\p{XID_Start}_]\p{XID_Continue}*$/u.test(name) &&
+  name.normalize("NFKC") === name &&
+  !PY_KEYWORDS.has(name);
+
+/**
+ * The message for a name or a value that an expression gave as something
+ * other than text, where xacro wants text: it takes the value as it is and
+ * stops on it later, with an error of Python's and none of its own.
+ * @param {string} what
+ * @param {PyValue} v
+ */
+const notText = (what, v) =>
+  `${what} is not text but of type ${typeName(v)}: the official xacro stops on it ` +
+  "(a Python error, and no message of its own). Make it text, as in ${str(...)}";
 
 const LEXER = /** @type {const} */ ([
   ["DOLLAR_DOLLAR_BRACE", /^\$\$+(\{|\()/],
@@ -135,14 +202,41 @@ const LEXER = /** @type {const} */ ([
 ]);
 
 /**
+ * The separators of xacro.tokenize() as the set of characters that the
+ * official xacro makes of them: it puts them between [ and ] of a regular
+ * expression as they are, so "a-f" is a range and a leading "^" turns the
+ * set around. Python and JavaScript read such a set alike, but for a
+ * leading "]" and for what follows a backslash.
+ * @param {string} sep
+ */
+function separatorClass(sep) {
+  // In Python a "]" that comes first, or first after "^", is one of the characters.
+  const [, negated, bracket, rest] = /** @type {RegExpExecArray} */ (/^(\^?)(\]?)(.*)$/s.exec(sep));
+  if (bracket === "" && rest === "")
+    throw new PyError("ValueError", "xacro.tokenize(): no separator is given");
+  // After a backslash, or a "]" further on, the two languages part ways.
+  if (rest.includes("\\") || rest.includes("]"))
+    throw new PyError(
+      "ValueError",
+      "xacro.tokenize(): a backslash or a ']' among the separators is not supported",
+    );
+  try {
+    return new RegExp(`[${negated}${bracket && "\\]"}${rest}]`, "u");
+  } catch {
+    throw new PyError("ValueError", `xacro.tokenize(): bad character range in '${sep}'`);
+  }
+}
+
+/**
  * Python's convert_value(value, "auto") used by $(eval).
  * @param {string} value
  * @returns {PyValue}
  */
 function convertAuto(value) {
-  if (value.includes(".")) {
-    if (/^\s*[+-]?(\d+\.?\d*(e[+-]?\d+)?|\.\d+(e[+-]?\d+)?)\s*$/i.test(value)) return Number(value);
-  } else if (/^\s*[+-]?\d+\s*$/.test(value)) return BigInt(value.trim());
+  // Python's float() for a value with a dot and its int() for any other;
+  // what neither reads stays text.
+  const number = value.includes(".") ? scanFloat(value) : scanInt(value);
+  if (number !== null) return number;
   const l = value.toLowerCase();
   if (l === "true" || l === "false") return l === "true";
   return value;
@@ -155,10 +249,19 @@ class Processor {
    */
   constructor(fs, opts) {
     this.fs = fs;
-    /** @type {Record<string, string>} */
-    this.args = { ...(opts.args ?? {}) };
-    this.env = opts.env ?? {};
+    // Maps, not objects: a name out of a file must find what was put there
+    // and nothing else, whatever JavaScript's objects have under that name.
+    /** @type {Map<string, string>} */
+    this.args = new Map(Object.entries(opts.args ?? {}));
+    /** @type {Map<string, string>} */
+    this.env = new Map(Object.entries(opts.env ?? {}));
     this.cwd = opts.cwd ?? "/";
+    /** levels of elements, macro calls and includes being processed */
+    this.depth = 0;
+    /** elements the document has so far */
+    this.elements = 0;
+    /** characters of attribute values and text the document has so far */
+    this.chars = 0;
     /** @type {XacroMessage[]} */
     this.messages = [];
     /** @type {string[]} */
@@ -186,51 +289,83 @@ class Processor {
     /** @type {Map<string, PyValue>} */
     const x = new Map();
     /** @param {"warning" | "message"} level */
+    // What is given by name (color, alt_text, print_location) only changes
+    // how the official prints the message: it is taken and not used.
     const say = (level) =>
       new PyFunction(level, (args) => {
+        if (args.length === 0)
+          throw new PyError("TypeError", "message() missing 1 required positional argument: 'msg'");
         this.emit(level, args.map((a) => pyStr(a)).join(" "));
         return "";
       });
     x.set("message", say("message"));
     x.set("warning", say("warning"));
     x.set("error", say("warning"));
-    x.set("print_location", new PyFunction("print_location", () => ""));
+    x.set(
+      "print_location",
+      fn("print_location", 0, 0, () => ""),
+    );
     x.set(
       "fatal",
-      new PyFunction("fatal", (args) => {
+      new PyFunction("fatal", (args, kwargs) => {
+        for (const k of kwargs.keys())
+          throw new PyError("TypeError", `fatal() got an unexpected keyword argument '${k}'`);
         throw new PyError("XacroError", args.map((a) => pyStr(a)).join(" "));
       }),
     );
+    /** @param {string} what @param {PyValue} v */
+    const text = (what, v) => {
+      if (typeof v !== "string")
+        throw new PyError("TypeError", `${what} must be a str, not '${typeName(v)}'`);
+      return v;
+    };
     x.set(
       "arg",
-      new PyFunction("arg", (args) => {
-        const name = pyStr(args[0] ?? null);
-        if (!(name in this.args)) throw new PyError("KeyError", `'${name}'`);
-        return this.args[name];
-      }),
+      fn(
+        "arg",
+        1,
+        1,
+        (name) => {
+          // The arguments are a dict there: a name that is not text is not a key.
+          const value = typeof name === "string" ? this.args.get(name) : undefined;
+          if (value === undefined) throw new PyError("KeyError", pyRepr(name));
+          return value;
+        },
+        ["name"],
+      ),
     );
     x.set(
       "tokenize",
-      new PyFunction("tokenize", (args, kw) => {
-        const s = pyStr(args[0] ?? "");
-        const sep = pyStr(args[1] ?? kw.get("sep") ?? ",; ");
-        const skip = truthy(args[2] ?? kw.get("skip_empty") ?? true);
-        const cls = [...sep].map((c) => c.replace(/[\]\\^-]/g, "\\$&")).join("");
-        const parts = s.split(new RegExp(`[${cls}]`));
-        return skip ? parts.filter((p) => p !== "") : parts;
-      }),
+      fn(
+        "tokenize",
+        1,
+        3,
+        (s, sep = ",; ", skipEmpty = true) => {
+          if (typeof s !== "string")
+            throw new PyError(
+              "TypeError",
+              `expected string or bytes-like object, got '${typeName(s)}'`,
+            );
+          spend(s.length >> 6);
+          const parts = s.split(separatorClass(pyStr(sep)), LIMITS.items + 1);
+          itemCount(parts.length);
+          return truthy(skipEmpty) ? parts.filter((p) => p !== "") : parts;
+        },
+        ["s", "sep", "skip_empty"],
+      ),
     );
-    const absFilename = new PyFunction("abs_filename", (args) =>
-      this.absPath(pyStr(args[0] ?? "")),
+    const absFilename = fn(
+      "abs_filename",
+      1,
+      1,
+      (spec) => this.absPath(text("the file name", spec)),
+      ["filename_spec"],
     );
-    const dotify = new PyFunction("dotify", (args) => {
-      const src = args[0];
-      if (!(src instanceof PyDict)) throw new PyError("TypeError", "dotify() expects a dict");
-      const d = new DotDict();
-      for (const k of src.keys()) d.set(k, src.get(k) ?? null);
-      return d;
-    });
-    const loadYaml = new PyFunction("load_yaml", (args) => this.loadYaml(pyStr(args[0] ?? "")));
+    // xacro.dotify is the class of the dicts that load_yaml gives.
+    const dotify = YAML_DICT;
+    const loadYaml = fn("load_yaml", 1, 1, (file) => this.loadYaml(text("the file name", file)), [
+      "filename",
+    ]);
     x.set("abs_filename", absFilename);
     x.set("dotify", dotify);
     x.set("load_yaml", loadYaml);
@@ -247,8 +382,10 @@ class Processor {
   }
 
   /**
-   * xacro.load_yaml(): the file's value with mappings as dicts whose keys
-   * are also attributes (`cfg.limits.upper`), as xacro's YamlDictWrapper.
+   * xacro.load_yaml(): the file's value. A mapping is a dict whose keys are
+   * also attributes (`cfg.limits.upper`), as xacro's YamlDictWrapper; the
+   * mappings and lists inside it are plain, and are wrapped when they are
+   * taken out.
    * @param {string} spec
    * @returns {PyValue}
    */
@@ -258,16 +395,30 @@ class Processor {
     if (text === null)
       throw new PyError("XacroError", `load_yaml: no such file: ${file} (written as '${spec}')`);
     if (!this.files.includes(file)) this.files.push(file);
+    spend(text.length);
+    // One value for each mapping and list, however often an alias repeats
+    // it: PyYAML shares them too, and a copy for each use could be huge.
+    /** @type {Map<object, PyValue>} */
+    const seen = new Map();
     /** @param {import("../yaml.js").YamlValue} v @returns {PyValue} */
     const toPy = (v) => {
-      if (Array.isArray(v)) return v.map(toPy);
-      if (!(v instanceof Map)) return v;
-      const d = new DotDict();
+      if (v === null || typeof v !== "object") return v;
+      const done = seen.get(v);
+      if (done !== undefined) return done;
+      if (Array.isArray(v)) {
+        /** @type {PyValue[]} */
+        const list = [];
+        seen.set(v, list);
+        for (const x of v) list.push(toPy(x));
+        return list;
+      }
+      const d = new PyDict();
+      seen.set(v, d);
       for (const [k, x] of v) d.set(k, toPy(x));
       return d;
     };
     try {
-      return toPy(parseYaml(text, { tag: (tag, s) => this.yamlUnit(tag, s) }));
+      return yamlWrap(toPy(parseYaml(text, { tag: (tag, s) => this.yamlUnit(tag, s) })));
     } catch (e) {
       if (e instanceof YamlError)
         throw new PyError("XacroError", `cannot read ${file}: ${e.message}`);
@@ -330,7 +481,41 @@ class Processor {
       trace.push(`when instantiating macro: ${m.name} (${m.file}:${m.line})`);
     const files = [...this.fileStack].reverse();
     for (const f of files.slice(1)) trace.push(`included from: ${f}`);
-    return new XacroError(message, el?.file ?? this.currentFile(), el?.line ?? 0, trace);
+    return new XacroError(message, el?.file ?? this.currentFile(), el?.line ?? 0, shorten(trace));
+  }
+
+  /**
+   * Goes `levels` deeper into elements, macro calls and includes. The
+   * official xacro stops where Python's stack of 1000 calls ends, which is
+   * 991 elements or 247 macro calls inside one another; this counts in
+   * the same way, an element as one and a macro call or an include as
+   * three more.
+   * @param {number} levels
+   */
+  enter(levels) {
+    this.depth += levels;
+    if (this.depth > LIMITS.elements)
+      throw this.error(
+        `maximum recursion depth exceeded: elements, macro calls and includes are nested more than ${LIMITS.elements} levels deep`,
+      );
+  }
+
+  /**
+   * Counts what the document grows by.
+   * @param {number} elements
+   * @param {number} chars of attribute values and text
+   */
+  grow(elements, chars) {
+    this.elements += elements;
+    this.chars += chars;
+    if (this.elements > LIMITS.size)
+      throw this.error(
+        `the document grows too big: more than ${LIMITS.size} elements are expanded (a macro call, a condition and a block count too)`,
+      );
+    if (this.chars > LIMITS.output)
+      throw this.error(
+        `the document grows too big: more than ${LIMITS.output} characters of attribute values and text`,
+      );
   }
 
   /**
@@ -342,6 +527,9 @@ class Processor {
    * @returns {PyValue}
    */
   evalText(text, symbols) {
+    // Most text has nothing to evaluate.
+    if (!text.includes("$")) return text;
+    spend(4);
     /** @type {PyValue[]} */
     const results = [];
     let s = text;
@@ -363,7 +551,9 @@ class Processor {
       if (!matched) throw this.error(`invalid expression: ${s}`);
     }
     if (results.length === 1) return results[0];
-    return results.map((r) => pyStr(r)).join("");
+    const parts = results.map((r) => pyStr(r));
+    textLength(parts.reduce((n, part) => n + part.length, 0));
+    return parts.join("");
   }
 
   /**
@@ -430,8 +620,9 @@ class Processor {
         if (args.length === 0)
           throw this.error(`$(arg var) must specify a variable name [${whole}]`);
         if (args.length > 1) throw this.error(`$(arg var) may only specify one arg [${whole}]`);
-        if (!(args[0] in this.args)) throw this.error(`Undefined substitution argument ${args[0]}`);
-        return this.args[args[0]];
+        const value = this.args.get(args[0]);
+        if (value === undefined) throw this.error(`Undefined substitution argument ${args[0]}`);
+        return value;
       }
       case "find": {
         if (args.length !== 1)
@@ -446,14 +637,14 @@ class Processor {
       case "env": {
         if (args.length !== 1)
           throw this.error(`$(env var) command only accepts one argument [${whole}]`);
-        const v = this.env[args[0]];
+        const v = this.env.get(args[0]);
         if (v === undefined) throw this.error(`environment variable ${args[0]} is not set`);
         return v;
       }
       case "optenv": {
         if (args.length === 0)
           throw this.error(`$(optenv var) must specify an environment variable [${whole}]`);
-        return this.env[args[0]] ?? args.slice(1).join(" ");
+        return this.env.get(args[0]) ?? args.slice(1).join(" ");
       }
       default:
         // dirname
@@ -471,9 +662,10 @@ class Processor {
       "arg",
       new PyFunction("arg", (args) => {
         const name = pyStr(args[0] ?? null);
-        if (!(name in this.args))
+        const value = this.args.get(name);
+        if (value === undefined)
           throw new PyError("XacroError", `Undefined substitution argument ${name}`);
-        return convertAuto(this.args[name]);
+        return convertAuto(value);
       }),
     );
     functions.set("dirname", new PyFunction("dirname", () => dirname(this.currentFile())));
@@ -487,7 +679,7 @@ class Processor {
     functions.set(
       "env",
       new PyFunction("env", (args) => {
-        const v = this.env[pyStr(args[0] ?? null)];
+        const v = this.env.get(pyStr(args[0] ?? null));
         if (v === undefined)
           throw new PyError(
             "XacroError",
@@ -498,7 +690,10 @@ class Processor {
     );
     functions.set(
       "optenv",
-      new PyFunction("optenv", (args) => this.env[pyStr(args[0] ?? null)] ?? pyStr(args[1] ?? "")),
+      new PyFunction(
+        "optenv",
+        (args) => this.env.get(pyStr(args[0] ?? null)) ?? pyStr(args[1] ?? ""),
+      ),
     );
     functions.set(
       "find",
@@ -516,13 +711,14 @@ class Processor {
       lookup: (name) => {
         const f = functions.get(name) ?? math.members.get(name);
         if (f !== undefined) return f;
-        if (name in this.args) return convertAuto(this.args[name]);
+        const given = this.args.get(name);
+        if (given !== undefined) return convertAuto(given);
         const b = python.members.get(name);
         return b === undefined ? NOT_FOUND : b;
       },
     };
     try {
-      return pyStr(evalExpression(expr, scope));
+      return pyStr(evalExpression(expr, scope, false));
     } catch (e) {
       if (e instanceof PyError)
         throw this.error(
@@ -565,8 +761,9 @@ class Processor {
     if (typeof value === "string") {
       if (value === "true" || value === "True") return true;
       if (value === "false" || value === "False") return false;
-      const t = value.trim().replace(/(?<=\d)_(?=\d)/g, "");
-      if (/^[+-]?\d+$/.test(t)) return BigInt(t) !== 0n;
+      // bool(int(value)), as far as Python's int() reads the text.
+      const n = scanInt(value);
+      if (n !== null) return n !== 0n;
     } else return truthy(value);
     throw this.error(
       `Xacro conditional "${condition}" evaluated to "${pyStr(value)}", which is not a boolean expression.`,
@@ -574,27 +771,15 @@ class Processor {
   }
 
   /**
-   * Replace parent.children[i] with `nodes`; returns the index after them.
-   * @param {XElement} parent
-   * @param {number} i
-   * @param {XNode[]} nodes
+   * Remove the comments directly before the directive that is being
+   * processed (xacro drops the comments that document a directive). They
+   * are the last of `out`, the nodes of its parent that are done.
+   * @param {XNode[]} out
    */
-  replace(parent, i, nodes) {
-    parent.children.splice(i, 1, ...nodes);
-    return i + nodes.length;
-  }
-
-  /**
-   * Remove the comments directly before children[i] (xacro drops the
-   * comments that document a directive). Returns how many were removed.
-   * @param {XElement} parent
-   * @param {number} i
-   */
-  removePreviousComments(parent, i) {
-    let k = i - 1;
-    let removed = 0;
+  removePreviousComments(out) {
+    let k = out.length - 1;
     while (k >= 0) {
-      const n = parent.children[k];
+      const n = out[k];
       if (
         n.type === "text" &&
         n.value.length > 0 &&
@@ -602,14 +787,12 @@ class Processor {
         n.value.split("\n").length <= 2
       )
         k--;
-      const p = k >= 0 ? parent.children[k] : null;
+      const p = k >= 0 ? out[k] : null;
       if (p && p.type === "comment") {
-        parent.children.splice(k, 1);
-        removed++;
+        out.splice(k, 1);
         k--;
       } else break;
     }
-    return removed;
   }
 
   /**
@@ -622,7 +805,9 @@ class Processor {
       if (!k.startsWith("xmlns:")) continue;
       const old = target.attrs[k];
       if (old !== undefined && old !== v)
-        this.warn(`inconsistent namespace redefinitions for ${k}`);
+        this.warn(
+          `inconsistent namespace redefinitions for ${k}:\n old: ${old}\n new: ${v} (${this.currentFile()})`,
+        );
       else target.attrs[k] = v;
     }
   }
@@ -635,46 +820,67 @@ class Processor {
    */
   evalAll(node, macros, symbols) {
     this.at = node;
-    for (const name of Object.keys(node.attrs)) {
+    this.enter(1);
+    this.grow(1, 0);
+    const names = Object.keys(node.attrs);
+    spend(4 + 2 * names.length + node.children.length);
+    for (const name of names) {
       if (name.startsWith("xacro:")) delete node.attrs[name];
-      else node.attrs[name] = pyStr(this.evalText(node.attrs[name], symbols));
+      else {
+        const value = pyStr(this.evalText(node.attrs[name], symbols));
+        this.grow(0, value.length);
+        node.attrs[name] = value;
+      }
     }
     delete node.attrs["xmlns:xacro"];
+    // The children that are done are gathered in a list of their own: taking
+    // a directive out of the list it stands in, or putting what it makes in
+    // its place, would move every node after it, once for each directive.
+    /** @type {XNode[]} */
+    const out = [];
     let evalComments = false;
-    let i = 0;
-    while (i < node.children.length) {
-      const c = node.children[i];
+    for (const c of node.children) {
       if (c.type === "element") {
         evalComments = false;
         this.at = c;
-        i = this.processElement(node, i, c, macros, symbols);
+        this.processElement(node, out, c, macros, symbols);
         this.at = node;
       } else if (c.type === "text") {
         this.at = node;
         c.value = pyStr(this.evalText(c.value, symbols));
+        this.grow(0, c.value.length);
         if (c.value.trim()) evalComments = false;
-        i++;
+        out.push(c);
       } else if (c.type === "cdata") {
-        i++;
+        this.grow(0, c.value.length);
+        out.push(c);
+      } else if (c.type === "pi") {
+        // A processing instruction is left as it is, ${...} in it and all.
+        this.grow(0, c.data.length);
+        out.push(c);
       } else if (c.value.includes("xacro:eval-comments")) {
         evalComments = !c.value.includes("xacro:eval-comments:off");
-        node.children.splice(i, 1);
       } else {
         if (evalComments) c.value = pyStr(this.evalText(c.value, symbols));
-        i++;
+        this.grow(0, c.value.length);
+        out.push(c);
       }
     }
+    node.children = out;
+    this.depth--;
   }
 
   /**
+   * Processes one child element: what it leaves in the document is added
+   * to `out`.
    * @param {XElement} parent
-   * @param {number} i index of el in parent.children
+   * @param {XNode[]} out the children of `parent` that are done
    * @param {XElement} el
    * @param {Table} macros
    * @param {Table} symbols
-   * @returns {number} index of the next node to process
    */
-  processElement(parent, i, el, macros, symbols) {
+  processElement(parent, out, el, macros, symbols) {
+    spend(4);
     switch (el.name) {
       case "xacro:insert_block": {
         const [name] = /** @type {string[]} */ (this.checkAttrs(el, ["name"], []));
@@ -694,66 +900,75 @@ class Processor {
           block.type !== "element"
         )
           throw this.error(`"${name}" is not a block`);
+        spend(2 * nodeCount(block));
         const copy = cloneNode(block);
         this.evalAll(copy, macros, symbols);
-        return this.replace(parent, i, contentOnly ? copy.children : [copy]);
+        if (contentOnly) append(out, copy.children);
+        else out.push(copy);
+        return;
       }
       case "xacro:include":
-        return this.processInclude(parent, i, el, macros, symbols);
-      case "xacro:property": {
-        i -= this.removePreviousComments(parent, i);
-        parent.children.splice(i, 1);
+        this.processInclude(parent, out, el, macros, symbols);
+        return;
+      case "xacro:property":
+        this.removePreviousComments(out);
         this.grabProperty(el, symbols);
-        return i;
-      }
-      case "xacro:macro": {
-        i -= this.removePreviousComments(parent, i);
-        parent.children.splice(i, 1);
+        return;
+      case "xacro:macro":
+        this.removePreviousComments(out);
         this.grabMacro(el, macros);
-        return i;
-      }
+        return;
       case "xacro:arg": {
         const [name, dflt] = /** @type {string[]} */ (this.checkAttrs(el, ["name", "default"], []));
-        if (!(name in this.args)) this.args[name] = pyStr(this.evalText(dflt, symbols));
-        i -= this.removePreviousComments(parent, i);
-        parent.children.splice(i, 1);
-        return i;
+        if (!this.args.has(name)) this.args.set(name, pyStr(this.evalText(dflt, symbols)));
+        this.removePreviousComments(out);
+        return;
       }
       case "xacro:element": {
         const raw = el.attrs["xacro:name"];
         if (raw === undefined) throw this.error("xacro:element: missing attribute 'xacro:name'");
-        const name = pyStr(this.evalText(raw, symbols));
-        if (!name) throw this.error("xacro:element: empty name");
+        const name = this.evalText(raw, symbols);
+        // Whatever Python takes for false is no name; whatever else is not text stops xacro.
+        if (!truthy(name)) throw this.error("xacro:element: empty name");
+        if (typeof name !== "string") throw this.error(notText("xacro:element: the name", name));
         delete el.attrs["xacro:name"];
         el.name = name;
-        return i; // process again under its new name
+        // It is processed again under its new name.
+        this.processElement(parent, out, el, macros, symbols);
+        return;
       }
       case "xacro:attribute": {
         const raw = /** @type {string[]} */ (this.checkAttrs(el, ["name", "value"], []));
-        const [name, value] = raw.map((a) => pyStr(this.evalText(a, symbols)));
-        if (!name) throw this.error("xacro:attribute: empty name");
-        parent.attrs[name] = value;
-        parent.children.splice(i, 1);
-        return i;
+        const [name, given] = raw.map((a) => this.evalText(a, symbols));
+        if (!truthy(name)) throw this.error("xacro:attribute: empty name");
+        if (typeof name !== "string") throw this.error(notText("xacro:attribute: the name", name));
+        // xacro keeps the value as the expression gave it, and Python's
+        // writer has its own way with what is not text: nothing is written
+        // for what it takes for false (0, None, an empty list), and it
+        // stops on anything else.
+        let value = "";
+        if (typeof given === "string") value = given;
+        else if (truthy(given))
+          throw this.error(notText(`xacro:attribute: the value of '${name}'`, given));
+        this.grow(0, value.length);
+        setAttr(parent.attrs, name, value);
+        return;
       }
       case "xacro:if":
       case "xacro:unless": {
-        i -= this.removePreviousComments(parent, i);
+        this.removePreviousComments(out);
         const [cond] = /** @type {string[]} */ (this.checkAttrs(el, ["value"], []));
         let keep = this.boolean(this.evalText(cond, symbols), cond);
         if (el.name === "xacro:unless") keep = !keep;
-        if (!keep) {
-          parent.children.splice(i, 1);
-          return i;
-        }
+        if (!keep) return;
         this.evalAll(el, macros, symbols);
-        return this.replace(parent, i, el.children);
+        append(out, el.children);
+        return;
       }
     }
-    const next = this.macroCall(parent, i, el, macros, symbols);
-    if (next !== null) return next;
+    if (this.macroCall(parent, out, el, macros, symbols)) return;
     this.evalAll(el, macros, symbols);
-    return i + 1;
+    out.push(el);
   }
 
   /**
@@ -825,8 +1040,14 @@ class Processor {
       name = name.slice(6);
     }
     /** @type {Macro} */
-    const macro = { body: el, name, params: [], defaults: new Map() };
+    const macro = { body: el, name, params: [], defaults: new Map(), size: nodeCount(el) };
     let params = rawParams ?? "";
+    // xacro reads parameters for as long as any text is left, and finds none in white space.
+    if (params !== "" && params.trim() === "")
+      throw this.error(
+        `xacro:macro ${name}: params holds white space and no parameter: the official xacro stops on it ` +
+          "(IndexError: list index out of range). Leave params out",
+      );
     while (params.trim() !== "") {
       const [param, value, rest] = parseMacroArg(params);
       macro.params.push(param);
@@ -865,15 +1086,16 @@ class Processor {
   }
 
   /**
-   * Expand a macro call in place; null when el is not a macro call.
+   * Expand a macro call: what its body makes is added to `out`. False when
+   * el is not a macro call.
    * @param {XElement} parent
-   * @param {number} i
+   * @param {XNode[]} out the children of `parent` that are done
    * @param {XElement} node
    * @param {Table} macros
    * @param {Table} symbols
-   * @returns {number | null}
+   * @returns {boolean}
    */
-  macroCall(parent, i, node, macros, symbols) {
+  macroCall(parent, out, node, macros, symbols) {
     if (node.name === "xacro:call") {
       const raw = node.attrs.macro;
       if (raw === undefined) throw this.error("xacro:call: missing attribute 'macro'");
@@ -881,14 +1103,16 @@ class Processor {
       const name = pyStr(this.evalText(raw, symbols));
       delete node.attrs.macro;
       node.name = `xacro:${name}`;
-    } else if (!node.name.startsWith("xacro:")) return null;
+    } else if (!node.name.startsWith("xacro:")) return false;
 
     const fullname = node.name.slice(6);
     const resolved = this.resolveMacro(fullname, macros, symbols);
     if (!resolved) throw this.error(`unknown macro name: ${node.name}`);
     const [scopedMacros, scopedSymbols, m] = resolved;
+    spend(16 + 2 * m.size + 4 * m.params.length);
     const body = cloneNode(m.body);
     this.macroStack.push({ name: fullname, file: node.file, line: node.line });
+    this.enter(2);
 
     const ss = new Table(scopedSymbols, this.globals, this.hooks);
     const sm = new Table(scopedMacros, scopedMacros.globals, this.hooks);
@@ -919,6 +1143,8 @@ class Processor {
       const d = m.defaults.get(param);
       if (!d) continue;
       const [forward, dflt] = d;
+      // "a:=" with nothing behind it gives no default, as in xacro.
+      if (forward === null && dflt === null) continue;
       ss.set(param, this.defaultArg(forward, dflt, symbols), false);
       params.splice(params.indexOf(param), 1);
     }
@@ -930,11 +1156,12 @@ class Processor {
 
     this.evalAll(body, sm, ss);
     this.at = node;
-    i -= this.removePreviousComments(parent, i);
+    this.removePreviousComments(out);
     this.importNamespaces(parent, body.attrs);
-    const next = this.replace(parent, i, body.children);
+    append(out, body.children);
+    this.depth -= 2;
     this.macroStack.pop();
-    return next;
+    return true;
   }
 
   /**
@@ -952,12 +1179,12 @@ class Processor {
 
   /**
    * @param {XElement} parent
-   * @param {number} i
+   * @param {XNode[]} out the children of `parent` that are done
    * @param {XElement} el
    * @param {Table} macros
    * @param {Table} symbols
    */
-  processInclude(parent, i, el, macros, symbols) {
+  processInclude(parent, out, el, macros, symbols) {
     const [spec, nsSpec, optional] = this.checkAttrs(el, ["filename"], ["ns", "optional"]);
     let nsMacros = macros;
     let nsSymbols = symbols;
@@ -990,6 +1217,8 @@ class Processor {
       }
       this.files.push(f);
       this.fileStack.push(f);
+      this.enter(2);
+      spend(text.length);
       let root;
       try {
         root = parseDocument(text, f);
@@ -998,21 +1227,43 @@ class Processor {
         throw e;
       }
       this.evalAll(root, nsMacros, nsSymbols);
-      included.push(...root.children);
+      append(included, root.children);
       this.importNamespaces(parent, root.attrs);
+      this.depth -= 2;
       this.fileStack.pop();
       this.at = el;
     }
-    i -= this.removePreviousComments(parent, i);
-    return this.replace(parent, i, included);
+    this.removePreviousComments(out);
+    append(out, included);
+  }
+
+  /**
+   * Expands the document. Whatever goes wrong comes out as a XacroError:
+   * also what an expression did not get to report itself, and the engine's
+   * own "too deep" and "too big".
+   * @param {string} entry
+   */
+  run(entry) {
+    setWorkPool(LIMITS.document);
+    try {
+      return this.expand(entry);
+    } catch (e) {
+      const err = hostError(e);
+      if (err instanceof PyError)
+        throw this.error(err.pyType === "XacroError" ? err.detail : err.message);
+      throw err;
+    } finally {
+      setWorkPool(Infinity);
+    }
   }
 
   /** @param {string} entry */
-  run(entry) {
+  expand(entry) {
     const text = this.fs.readText(entry);
     if (text === null) throw new XacroError(`No such file or directory: ${entry}`, entry, 0);
     this.files.push(entry);
     this.fileStack.push(entry);
+    spend(text.length);
     let root;
     try {
       root = parseDocument(text, entry);
@@ -1030,7 +1281,14 @@ class Processor {
     }
     this.evalAll(root, macros, symbols);
     /** @type {XacroResult} */
-    const result = { root, messages: this.messages, files: this.files, args: this.args };
+    const result = {
+      root,
+      messages: this.messages,
+      files: this.files,
+      args: Object.fromEntries(this.args),
+      // A constant in an expression is a part of a step.
+      steps: Math.ceil(LIMITS.document - workLeft()),
+    };
     return result;
   }
 }

@@ -1,0 +1,17 @@
+<?xml version="1.0"?>
+<!-- Documentation section "Including files", load_yaml(): parameters kept
+     in a YAML file, whose content is a dictionary, a list or one value. -->
+<robot name="docs_load_yaml" xmlns:xacro="http://www.ros.org/wiki/xacro">
+  <xacro:property name="yaml_file" value="$(find docs_demo)/config/props.yaml"/>
+  <xacro:property name="props" value="${load_yaml(yaml_file)}"/>
+  <dictionary name="${props.name}" by_key="${props['name']}" radius="${props.wheel.radius}"
+              mixed="${props['wheel'].width}" diameter="${2 * props.wheel.radius}" enabled="${props.enabled}"
+              offsets="${props.offsets}" second_offset="${props.offsets[1]}" joints="${len(props.joints)}"
+              first_joint="${props.joints[0].name}" limits="${[j.limit for j in props.joints]}"/>
+
+  <xacro:property name="numbers" value="${xacro.load_yaml('$(find docs_demo)/config/list.yaml')}"/>
+  <list value="${numbers}" length="${len(numbers)}" last="${numbers[-1]}"/>
+
+  <xacro:property name="scalar" value="${xacro.load_yaml('$(find docs_demo)/config/scalar.yaml')}"/>
+  <scalar value="${scalar}" doubled="${scalar * 2}"/>
+</robot>

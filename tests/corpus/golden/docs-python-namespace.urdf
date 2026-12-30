@@ -1,0 +1,36 @@
+<?xml version="1.0" ?>
+<!-- Documentation section "Available functions and symbols": the builtins
+     that are reached through the python namespace. One element per name. -->
+<robot name="docs_python_namespace">
+  <python name="list" value="[1, 2]"/>
+  <python name="dict" value="{'x': 1}"/>
+  <python name="map" value="[4, 3, 4]"/>
+  <python name="len" value="5"/>
+  <python name="str" value="4!"/>
+  <python name="float" value="3.0"/>
+  <python name="int" value="-2"/>
+  <python name="bool" value="False"/>
+  <python name="min" value="1"/>
+  <python name="max" value="base"/>
+  <python name="round" value="0.12"/>
+  <python name="abs" value="3 0.5"/>
+  <python name="all" value="True True"/>
+  <python name="any" value="True False"/>
+  <python name="divmod" value="(3, 2) (-4, 1)"/>
+  <python name="enumerate" value="[(0, 'base'), (1, 'arm'), (2, 'tool')] [(1, 'base'), (2, 'arm'), (3, 'tool')]"/>
+  <python name="filter" value="[1, 3, 1] [1, 'a']"/>
+  <python name="isinstance" value="True False True True True"/>
+  <python name="issubclass" value="True False True"/>
+  <python name="ord" value="65"/>
+  <python name="repr" value="'it' 1.0 ['base', 'arm', 'tool']"/>
+  <python name="reversed" value="['tool', 'arm', 'base']"/>
+  <python name="sorted" value="[1, 1, 2, 3, 4] ['base', 'tool', 'arm']"/>
+  <python name="range" value="[0, 1, 2] range(1, 7, 2)"/>
+  <python name="sum" value="11 1.75"/>
+  <python name="tuple" value="('base', 'arm', 'tool') ('a', 'b')"/>
+  <python name="type" value="&lt;class 'int'&gt; &lt;class 'float'&gt; &lt;class 'str'&gt; &lt;class 'list'&gt; &lt;class 'NoneType'&gt; &lt;class 'bool'&gt; &lt;class 'tuple'&gt; &lt;class 'dict'&gt;"/>
+  <python name="type_compared" value="True True False"/>
+  <python name="zip" value="[('base', 4), ('arm', 1), ('tool', 3)]"/>
+  <python name="slice" value="[1, 3] ['tool', 'arm', 'base'] slice(1, 3, None)"/>
+  <python name="hash" value="42 1 2 -2"/>
+</robot>

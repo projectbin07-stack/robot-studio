@@ -43,7 +43,7 @@ test("str and tuple methods give what Python gives for every case of the fixture
   // pinned so that a new one cannot appear unnoticed.
   for (const expr of refused) assert.match(expr, /[^\x00-\x7f]|\\x[89a-f]|\\u|\\U/, expr);
   assert.equal(refused.length, 98);
-  assert.equal(same, 3277);
+  assert.equal(same, 5167);
 });
 
 test("str methods: the forms a robot description uses", () => {

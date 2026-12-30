@@ -1,0 +1,45 @@
+<?xml version="1.0"?>
+<!-- Documentation section "Comment handling": which comments are dropped,
+     and when the expressions inside a comment are evaluated. -->
+<robot name="docs_comments" xmlns:xacro="http://www.ros.org/wiki/xacro">
+  <!-- a comment right before a xacro element describes it and is dropped -->
+  <xacro:property name="a" value="1"/>
+  <!-- so is one that
+       runs over several lines -->
+  <xacro:property name="b" value="2"/>
+  <!-- first of two in a row -->
+  <!-- second of two in a row -->
+  <xacro:property name="c" value="3"/>
+  <!-- an empty line after it keeps a comment -->
+
+  <xacro:property name="d" value="4"/>
+  <!-- a comment before an ordinary element is kept -->
+  <kept a="${a}" b="${b}" c="${c}" d="${d}"/>
+
+  <!-- not evaluated: ${a} -->
+  <!-- xacro:eval-comments -->
+  <!-- evaluated: ${a + b} -->
+  <!-- and the next one too: ${c} $(optenv ROBOT_STUDIO_CORPUS_UNSET fallback) -->
+  <element_ends_it/>
+  <!-- after an element, not evaluated: ${a} -->
+
+  <!-- xacro:eval-comments:on -->
+  <!-- on: ${b} -->
+  <!-- xacro:eval-comments:off -->
+  <!-- off: ${b} -->
+  <!-- xacro:eval-comments:on -->
+  <!-- on again: ${b} -->
+  text that is not white space ends it as well
+  <!-- after text, not evaluated: ${b} -->
+
+  <group>
+    <!-- xacro:eval-comments -->
+    <!-- inside the group: ${c} -->
+  </group>
+  <!-- after the group, not evaluated: ${c} -->
+
+  <!-- xacro:eval-comments -->
+  <group>
+    <!-- entering an element ends it: ${d} -->
+  </group>
+</robot>

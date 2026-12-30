@@ -10,7 +10,8 @@ ROS 2's xacro resolves $(find pkg) through ament_index_python, which is not
 on PyPI. This script replaces that one lookup with the package folders
 listed in the case; everything else is the unmodified xacro code. The
 repository root is written as @ROOT@ so the files are the same on every
-machine.
+machine, and the script runs from the root whatever directory it is
+started in, because $(cwd) is the directory of the process.
 
 Usage: python scripts/xacro_golden.py            (writes the goldens)
        python scripts/xacro_golden.py --check    (fails if any golden would change)
@@ -20,6 +21,8 @@ from __future__ import annotations
 
 import io
 import json
+import os
+import re
 import sys
 from contextlib import redirect_stderr
 from pathlib import Path
@@ -52,7 +55,10 @@ def run_case(case: dict) -> tuple[str, str]:
             doc = xacro.parse(None, entry)
             xacro.process_doc(doc, mappings=dict(case.get("args", {})), verbosity=1)
         text = doc.toprettyxml(indent="  ")
-        return "urdf", text.replace(ROOT.as_posix(), "@ROOT@")
+        # os.getcwd() gives the platform's form of the path, which $(cwd) prints.
+        text = text.replace(ROOT.as_posix(), "@ROOT@").replace(str(ROOT), "@ROOT@")
+        # A path that xacro joins takes the platform's separator.
+        return "urdf", re.sub(r'@ROOT@[^\s"<>&]*', lambda m: m.group(0).replace("\\", "/"), text)
     except Exception as e:  # noqa: BLE001 - every xacro failure is a golden "error" outcome
         # Paths in messages use the platform separator (and repr doubles it).
         msg = str(e) or repr(e)
@@ -62,6 +68,7 @@ def run_case(case: dict) -> tuple[str, str]:
 
 def main() -> int:
     check = "--check" in sys.argv
+    os.chdir(ROOT)
     cases = json.loads((CORPUS / "cases.json").read_text(encoding="utf-8"))
     GOLDEN.mkdir(exist_ok=True)
     changed: list[str] = []

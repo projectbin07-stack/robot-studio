@@ -1,0 +1,5 @@
+<?xml version="1.0" ?>
+<!-- "Available functions and symbols" lists python.complex. -->
+<robot name="docs_complex">
+  <complex value="(-2+1j)"/>
+</robot>

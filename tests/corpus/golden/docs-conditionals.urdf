@@ -1,0 +1,13 @@
+<?xml version="1.0" ?>
+<!-- Documentation section "Conditional blocks": xacro:if and xacro:unless,
+     with any expression that gives a Boolean. -->
+<robot name="docs_conditionals">
+  <kept by="comparison"/>
+  <kept by="string methods"/>
+  <kept by="membership"/>
+  <kept by="unless"/>
+  <outer>
+    <inner>text of the inner block</inner>
+  </outer>
+  <second_of_the_body/>
+</robot>

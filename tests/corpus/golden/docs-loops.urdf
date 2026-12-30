@@ -1,0 +1,25 @@
+<?xml version="1.0" ?>
+<!-- Documentation section "Loops": there is no loop element, so a macro
+     calls itself, taking one item off a list each time. A copy of the list
+     keeps the original; the list itself is emptied. -->
+<robot name="docs_loops">
+  <with_a_copy>
+    <step left="4" n="1"/>
+    <step left="3" n="2"/>
+    <step left="2" n="3"/>
+    <step left="1" n="4"/>
+    <step left="0" n="5"/>
+  </with_a_copy>
+  <after_a_copy todo="[1, 2, 3, 4, 5]"/>
+  <with_the_list>
+    <step left="4" n="1"/>
+    <step left="3" n="2"/>
+    <step left="2" n="3"/>
+    <step left="1" n="4"/>
+    <step left="0" n="5"/>
+  </with_the_list>
+  <after_the_list todo="[]"/>
+  <link name="wheel_1"/>
+  <link name="wheel_2"/>
+  <link name="wheel_3"/>
+</robot>

@@ -1,0 +1,11 @@
+<?xml version="1.0" ?>
+<!-- Documentation section "Available functions and symbols": python.set and
+     python.frozenset, used so that the order of a set's items does not
+     reach the output. -->
+<robot name="docs_sets">
+  <set empty="False 0" has_duplicates="True" member="True False" not_member="True" sorted="['arm', 'lidar', 'wheel']" unique="3"/>
+  <operations both="['arm', 'lidar']" either="['camera', 'wheel']" equal="True" only_names="['wheel']" proper="False" subset="True" superset="True" union="['arm', 'camera', 'lidar', 'wheel']"/>
+  <methods difference="['camera']" intersection="['arm', 'lidar']" isdisjoint="True" issubset="True" issuperset="True" symmetric="['base', 'camera', 'lidar']" union="['arm', 'base', 'camera', 'lidar']"/>
+  <frozen as_key="pair" equal_to_set="True" member="True" size="4" type="&lt;class 'frozenset'&gt; &lt;class 'set'&gt;"/>
+  <numbers all="True" any="False" max="3" min="1" sum="6"/>
+</robot>

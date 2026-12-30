@@ -111,6 +111,79 @@ test("findings name the file their element came from; xacro problems become find
   assert.equal(m.xacro, true);
 });
 
+test("a plain URDF that is no XML to a strict reader is read as before, with a warning", () => {
+  // What hand-written URDF files hold and lenient URDF parsers take: "--"
+  // in a comment, a prefix that nothing declares, a declaration behind a
+  // comment. The official xacro, which reads with expat, refuses each.
+  /** @type {[string, RegExp][]} */
+  const sloppy = [
+    ['<robot name="p"><!-- -- wheels -- --><link name="a"/></robot>', /'--' inside a comment/],
+    ['<robot name="p"><link name="a"/><gazebo><sensor:ray/></gazebo></robot>', /unbound prefix/],
+    [
+      '<!-- licence -->\n<?xml version="1.0"?>\n<robot name="p"><link name="a"/></robot>',
+      /an XML declaration that is not at the start of the file/,
+    ],
+    ['<?xml?><robot name="p"><link name="a"/></robot>', /XML declaration not well-formed/],
+    ['<robot name="p"><link name="a"/><note>a ]]> b</note></robot>', /'\]\]>' in text/],
+    ['<robot name="p"><link name="a"/><a:b:c/></robot>', /a second ':' in a name/],
+    ['<robot name="p"><link name="a"/></robot><!-- a -- b -->', /'--' inside a comment/],
+    ['<robot name="p"\u00a0><link name="a"/></robot>', /expected whitespace/],
+  ];
+  for (const [text, why] of sloppy) {
+    const m = loadModel(memFs({ "/a.urdf": text }), "/a.urdf");
+    assert.equal(m.error, null, text);
+    assert.equal(m.xacro, false);
+    assert.equal(m.report?.summary.links, 1, text);
+    const f = m.findings.filter((x) => x.id === "xml-not-well-formed");
+    assert.equal(f.length, 1, text);
+    assert.equal(f[0].severity, "warning");
+    assert.match(f[0].message, why);
+    assert.match(
+      f[0].message,
+      /^Not well-formed XML: .*\. Robot Studio reads the file as a lenient URDF parser does; the official xacro and other strict XML readers refuse it\.$/,
+    );
+    assert.equal(f[0].file, "/a.urdf");
+  }
+  // The line of the warning is where a strict reader stops.
+  const at = loadModel(
+    memFs({ "/a.urdf": '<robot name="p">\n  <link name="a"/>\n  <!-- a -- b -->\n</robot>' }),
+    "/a.urdf",
+  );
+  assert.equal(at.findings.find((x) => x.id === "xml-not-well-formed")?.line, 3);
+  // A well-formed file has no such warning, and keeps what stands around the robot.
+  const fine = loadModel(
+    memFs({
+      "/a.urdf":
+        '<?xml version="1.0"?>\n<!DOCTYPE robot>\n<?xml-model href="urdf.xsd"?>\n<robot name="p"><link name="a"/></robot>\n<!-- end -->',
+    }),
+    "/a.urdf",
+  );
+  assert.deepEqual(
+    fine.findings.filter((x) => x.id.startsWith("xml")),
+    [],
+  );
+  assert.equal(
+    fine.urdf,
+    '<?xml version="1.0" ?>\n<!DOCTYPE robot>\n<?xml-model href="urdf.xsd"?>\n<robot name="p">\n  <link name="a"/>\n</robot>\n<!-- end -->\n',
+  );
+  // What is no XML to the lenient way either is an error, and it is that error which is reported.
+  const broken = loadModel(
+    memFs({ "/a.urdf": '<robot name="p">\n<!-- a -- b -->\n<link name="a">\n</robot>' }),
+    "/a.urdf",
+  );
+  assert.equal(broken.findings.length, 1);
+  assert.equal(broken.findings[0].id, "xml-syntax");
+  assert.equal(broken.findings[0].line, 4);
+  assert.match(broken.findings[0].message, /<\/robot> does not match <link> from line 3/);
+  // A xacro file is read as the official xacro reads it: strictly.
+  const xacro = loadModel(
+    memFs({ "/a.xacro": doc('<!-- a -- b --><link name="a"/>') }),
+    "/a.xacro",
+  );
+  assert.equal(xacro.findings[0].id, "xacro-error");
+  assert.match(xacro.findings[0].message, /XML parsing error: '--' inside a comment/);
+});
+
 test("plain URDF is read without xacro; broken input is reported, not thrown", () => {
   const plain = loadModel(
     memFs({ "/a.urdf": '<robot name="p"><link name="only"/></robot>' }),

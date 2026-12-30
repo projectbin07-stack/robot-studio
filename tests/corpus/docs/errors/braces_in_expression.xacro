@@ -1,0 +1,6 @@
+<?xml version="1.0"?>
+<!-- "Expression evaluation": an expression must not contain braces, so a
+     dict cannot be written as a literal. -->
+<robot name="docs_braces_in_expression" xmlns:xacro="http://www.ros.org/wiki/xacro">
+  <dictionary value="${ {'a': 1}['a'] }"/>
+</robot>

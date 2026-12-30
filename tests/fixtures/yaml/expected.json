@@ -1523,7 +1523,7 @@
   },
   {
     "name": "anchors, aliases and merge keys",
-    "yaml": "defaults: &defaults\n  type: revolute\n  effort: 10\n  limits: &lim [1, 2]\narm:\n  <<: *defaults\n  effort: 20\nwrist:\n  effort: 5\n  <<: *defaults\n  name: wrist\nboth:\n  <<: [*defaults, {type: fixed, extra: yes}]\nalias_value: *lim\ntwice:\n  <<: *defaults\n  <<: {type: prismatic}\n  effort: 1\nscalar_anchor: &s 3.5\nscalar_alias: *s\nlist: [*s, *lim, &inline 7, *inline]\n",
+    "yaml": "defaults: &defaults\n  type: revolute\n  effort: 10\n  limits: &lim [1, 2]\narm:\n  <<: *defaults\n  effort: 20\nwrist:\n  effort: 5\n  <<: *defaults\n  name: wrist\nboth:\n  <<: [*defaults, {kind: fixed, extra: yes}]\nalias_value: *lim\ntwice:\n  <<: *defaults\n  <<: {type: prismatic}\n  effort: 1\nscalar_anchor: &s 3.5\nscalar_alias: *s\nlist: [*s, *lim, &inline 7, *inline]\n",
     "value": {
       "t": "map",
       "v": [
@@ -1702,7 +1702,7 @@
                 },
                 {
                   "t": "str",
-                  "v": "fixed"
+                  "v": "revolute"
                 }
               ],
               [
@@ -1732,6 +1732,16 @@
                       "v": "2"
                     }
                   ]
+                }
+              ],
+              [
+                {
+                  "t": "str",
+                  "v": "kind"
+                },
+                {
+                  "t": "str",
+                  "v": "fixed"
                 }
               ],
               [
@@ -3179,5 +3189,1378 @@
     "name": "error: lone dash as a value",
     "yaml": "a: -\nb: 1\n",
     "error": true
+  },
+  {
+    "name": "block scalar, lead tab",
+    "yaml": "a: |\n  \tx\n",
+    "value": {
+      "t": "map",
+      "v": [
+        [
+          {
+            "t": "str",
+            "v": "a"
+          },
+          {
+            "t": "str",
+            "v": "\tx\n"
+          }
+        ]
+      ]
+    }
+  },
+  {
+    "name": "block scalar, tab line",
+    "yaml": "a: |\n  x\n  \t\n  y\n",
+    "value": {
+      "t": "map",
+      "v": [
+        [
+          {
+            "t": "str",
+            "v": "a"
+          },
+          {
+            "t": "str",
+            "v": "x\n\t\ny\n"
+          }
+        ]
+      ]
+    }
+  },
+  {
+    "name": "block scalar, tab last",
+    "yaml": "a: |\n  x\n  \t\n",
+    "value": {
+      "t": "map",
+      "v": [
+        [
+          {
+            "t": "str",
+            "v": "a"
+          },
+          {
+            "t": "str",
+            "v": "x\n\t\n"
+          }
+        ]
+      ]
+    }
+  },
+  {
+    "name": "block scalar, spaces line more",
+    "yaml": "a: |\n  x\n     \n",
+    "value": {
+      "t": "map",
+      "v": [
+        [
+          {
+            "t": "str",
+            "v": "a"
+          },
+          {
+            "t": "str",
+            "v": "x\n   \n"
+          }
+        ]
+      ]
+    }
+  },
+  {
+    "name": "block scalar, spaces line more mid",
+    "yaml": "a: |\n  x\n     \n  y\n",
+    "value": {
+      "t": "map",
+      "v": [
+        [
+          {
+            "t": "str",
+            "v": "a"
+          },
+          {
+            "t": "str",
+            "v": "x\n   \ny\n"
+          }
+        ]
+      ]
+    }
+  },
+  {
+    "name": "block scalar, spaces line less",
+    "yaml": "a: |\n  x\n \n  y\n",
+    "value": {
+      "t": "map",
+      "v": [
+        [
+          {
+            "t": "str",
+            "v": "a"
+          },
+          {
+            "t": "str",
+            "v": "x\n\ny\n"
+          }
+        ]
+      ]
+    }
+  },
+  {
+    "name": "block scalar, spaces last keep",
+    "yaml": "a: |+\n  x\n     \n",
+    "value": {
+      "t": "map",
+      "v": [
+        [
+          {
+            "t": "str",
+            "v": "a"
+          },
+          {
+            "t": "str",
+            "v": "x\n   \n"
+          }
+        ]
+      ]
+    }
+  },
+  {
+    "name": "block scalar, spaces last strip",
+    "yaml": "a: |-\n  x\n     \n",
+    "value": {
+      "t": "map",
+      "v": [
+        [
+          {
+            "t": "str",
+            "v": "a"
+          },
+          {
+            "t": "str",
+            "v": "x\n   "
+          }
+        ]
+      ]
+    }
+  },
+  {
+    "name": "block scalar, folded spaces line",
+    "yaml": "a: >\n  x\n     \n  y\n",
+    "value": {
+      "t": "map",
+      "v": [
+        [
+          {
+            "t": "str",
+            "v": "a"
+          },
+          {
+            "t": "str",
+            "v": "x\n   \ny\n"
+          }
+        ]
+      ]
+    }
+  },
+  {
+    "name": "block scalar, folded tab lead",
+    "yaml": "a: >\n  x\n  \ty\n  z\n",
+    "value": {
+      "t": "map",
+      "v": [
+        [
+          {
+            "t": "str",
+            "v": "a"
+          },
+          {
+            "t": "str",
+            "v": "x\n\ty\nz\n"
+          }
+        ]
+      ]
+    }
+  },
+  {
+    "name": "error: block scalar, first line spaces only",
+    "yaml": "a: |\n     \n  x\n",
+    "error": true
+  },
+  {
+    "name": "error: block scalar, first blank longer",
+    "yaml": "a: |\n      \n  x\n  y\n",
+    "error": true
+  },
+  {
+    "name": "error: block scalar, tab only line col0",
+    "yaml": "a: |\n  x\n\t\n  y\n",
+    "error": true
+  },
+  {
+    "name": "block scalar, trailing ws on content",
+    "yaml": "a: |\n  x  \n  y\t\n",
+    "value": {
+      "t": "map",
+      "v": [
+        [
+          {
+            "t": "str",
+            "v": "a"
+          },
+          {
+            "t": "str",
+            "v": "x  \ny\t\n"
+          }
+        ]
+      ]
+    }
+  },
+  {
+    "name": "block scalar, folded trailing sp",
+    "yaml": "a: >\n  x  \n  y\n",
+    "value": {
+      "t": "map",
+      "v": [
+        [
+          {
+            "t": "str",
+            "v": "a"
+          },
+          {
+            "t": "str",
+            "v": "x   y\n"
+          }
+        ]
+      ]
+    }
+  },
+  {
+    "name": "block scalar, explicit indent tab",
+    "yaml": "a: |2\n  \tx\n",
+    "value": {
+      "t": "map",
+      "v": [
+        [
+          {
+            "t": "str",
+            "v": "a"
+          },
+          {
+            "t": "str",
+            "v": "\tx\n"
+          }
+        ]
+      ]
+    }
+  },
+  {
+    "name": "block scalar, nested",
+    "yaml": "a:\n  b: |\n    \tx\n    y\n",
+    "value": {
+      "t": "map",
+      "v": [
+        [
+          {
+            "t": "str",
+            "v": "a"
+          },
+          {
+            "t": "map",
+            "v": [
+              [
+                {
+                  "t": "str",
+                  "v": "b"
+                },
+                {
+                  "t": "str",
+                  "v": "\tx\ny\n"
+                }
+              ]
+            ]
+          }
+        ]
+      ]
+    }
+  },
+  {
+    "name": "block scalar, seq block",
+    "yaml": "- |\n  \tx\n- y\n",
+    "value": {
+      "t": "seq",
+      "v": [
+        {
+          "t": "str",
+          "v": "\tx\n"
+        },
+        {
+          "t": "str",
+          "v": "y"
+        }
+      ]
+    }
+  },
+  {
+    "name": "block scalar, only spaces block",
+    "yaml": "a: |\n   \nb: 1\n",
+    "value": {
+      "t": "map",
+      "v": [
+        [
+          {
+            "t": "str",
+            "v": "a"
+          },
+          {
+            "t": "str",
+            "v": ""
+          }
+        ],
+        [
+          {
+            "t": "str",
+            "v": "b"
+          },
+          {
+            "t": "int",
+            "v": "1"
+          }
+        ]
+      ]
+    }
+  },
+  {
+    "name": "block scalar, more indented spaces at end",
+    "yaml": "a: |\n  x\n\n     \n\n",
+    "value": {
+      "t": "map",
+      "v": [
+        [
+          {
+            "t": "str",
+            "v": "a"
+          },
+          {
+            "t": "str",
+            "v": "x\n\n   \n"
+          }
+        ]
+      ]
+    }
+  },
+  {
+    "name": "block scalar, no final newline",
+    "yaml": "a: |\n  x",
+    "value": {
+      "t": "map",
+      "v": [
+        [
+          {
+            "t": "str",
+            "v": "a"
+          },
+          {
+            "t": "str",
+            "v": "x"
+          }
+        ]
+      ]
+    }
+  },
+  {
+    "name": "block scalar, no final newline keep",
+    "yaml": "a: |+\n  x",
+    "value": {
+      "t": "map",
+      "v": [
+        [
+          {
+            "t": "str",
+            "v": "a"
+          },
+          {
+            "t": "str",
+            "v": "x"
+          }
+        ]
+      ]
+    }
+  },
+  {
+    "name": "block scalar, no final nl folded",
+    "yaml": "a: >\n  x\n  y",
+    "value": {
+      "t": "map",
+      "v": [
+        [
+          {
+            "t": "str",
+            "v": "a"
+          },
+          {
+            "t": "str",
+            "v": "x y"
+          }
+        ]
+      ]
+    }
+  },
+  {
+    "name": "block scalar, eof after blank",
+    "yaml": "a: |\n  x\n\n",
+    "value": {
+      "t": "map",
+      "v": [
+        [
+          {
+            "t": "str",
+            "v": "a"
+          },
+          {
+            "t": "str",
+            "v": "x\n"
+          }
+        ]
+      ]
+    }
+  },
+  {
+    "name": "block scalar, keep trailing",
+    "yaml": "a: |+\n  x\n\n\n",
+    "value": {
+      "t": "map",
+      "v": [
+        [
+          {
+            "t": "str",
+            "v": "a"
+          },
+          {
+            "t": "str",
+            "v": "x\n\n\n"
+          }
+        ]
+      ]
+    }
+  },
+  {
+    "name": "block scalar, keep nothing",
+    "yaml": "a: |+\n\n\nb: 1\n",
+    "value": {
+      "t": "map",
+      "v": [
+        [
+          {
+            "t": "str",
+            "v": "a"
+          },
+          {
+            "t": "str",
+            "v": "\n\n"
+          }
+        ],
+        [
+          {
+            "t": "str",
+            "v": "b"
+          },
+          {
+            "t": "int",
+            "v": "1"
+          }
+        ]
+      ]
+    }
+  },
+  {
+    "name": "block scalar, strip nothing",
+    "yaml": "a: |-\n\nb: 1\n",
+    "value": {
+      "t": "map",
+      "v": [
+        [
+          {
+            "t": "str",
+            "v": "a"
+          },
+          {
+            "t": "str",
+            "v": ""
+          }
+        ],
+        [
+          {
+            "t": "str",
+            "v": "b"
+          },
+          {
+            "t": "int",
+            "v": "1"
+          }
+        ]
+      ]
+    }
+  },
+  {
+    "name": "block scalar, clip leading blanks",
+    "yaml": "a: |\n\n\n  x\n",
+    "value": {
+      "t": "map",
+      "v": [
+        [
+          {
+            "t": "str",
+            "v": "a"
+          },
+          {
+            "t": "str",
+            "v": "\n\nx\n"
+          }
+        ]
+      ]
+    }
+  },
+  {
+    "name": "block scalar, leading spaces shorter",
+    "yaml": "a: |\n \n  x\n",
+    "value": {
+      "t": "map",
+      "v": [
+        [
+          {
+            "t": "str",
+            "v": "a"
+          },
+          {
+            "t": "str",
+            "v": "\nx\n"
+          }
+        ]
+      ]
+    }
+  },
+  {
+    "name": "block scalar, leading spaces equal",
+    "yaml": "a: |\n  \n  x\n",
+    "value": {
+      "t": "map",
+      "v": [
+        [
+          {
+            "t": "str",
+            "v": "a"
+          },
+          {
+            "t": "str",
+            "v": "\nx\n"
+          }
+        ]
+      ]
+    }
+  },
+  {
+    "name": "block scalar, indent 1",
+    "yaml": "a: |\n x\n y\n",
+    "value": {
+      "t": "map",
+      "v": [
+        [
+          {
+            "t": "str",
+            "v": "a"
+          },
+          {
+            "t": "str",
+            "v": "x\ny\n"
+          }
+        ]
+      ]
+    }
+  },
+  {
+    "name": "block scalar, top level",
+    "yaml": "|\n x\n  y\n",
+    "value": {
+      "t": "str",
+      "v": "x\n y\n"
+    }
+  },
+  {
+    "name": "error: block scalar, top level col0",
+    "yaml": "--- |\nx\ny\n",
+    "error": true
+  },
+  {
+    "name": "block scalar, folded more indented",
+    "yaml": "a: >\n  x\n    y\n  z\n",
+    "value": {
+      "t": "map",
+      "v": [
+        [
+          {
+            "t": "str",
+            "v": "a"
+          },
+          {
+            "t": "str",
+            "v": "x\n  y\nz\n"
+          }
+        ]
+      ]
+    }
+  },
+  {
+    "name": "block scalar, folded blank between",
+    "yaml": "a: >\n  x\n\n  y\n",
+    "value": {
+      "t": "map",
+      "v": [
+        [
+          {
+            "t": "str",
+            "v": "a"
+          },
+          {
+            "t": "str",
+            "v": "x\ny\n"
+          }
+        ]
+      ]
+    }
+  },
+  {
+    "name": "block scalar, folded leading blank",
+    "yaml": "a: >\n\n  x\n  y\n",
+    "value": {
+      "t": "map",
+      "v": [
+        [
+          {
+            "t": "str",
+            "v": "a"
+          },
+          {
+            "t": "str",
+            "v": "\nx y\n"
+          }
+        ]
+      ]
+    }
+  },
+  {
+    "name": "block scalar, folded spaces-only content",
+    "yaml": "a: >\n  x\n   \n  y\n",
+    "value": {
+      "t": "map",
+      "v": [
+        [
+          {
+            "t": "str",
+            "v": "a"
+          },
+          {
+            "t": "str",
+            "v": "x\n \ny\n"
+          }
+        ]
+      ]
+    }
+  },
+  {
+    "name": "error: block scalar, deeper then tab",
+    "yaml": "a: |\n    x\n  \ty\n",
+    "error": true
+  },
+  {
+    "name": "block scalar, explicit with spaces",
+    "yaml": "a: |1\n   x\n  y\n",
+    "value": {
+      "t": "map",
+      "v": [
+        [
+          {
+            "t": "str",
+            "v": "a"
+          },
+          {
+            "t": "str",
+            "v": "  x\n y\n"
+          }
+        ]
+      ]
+    }
+  },
+  {
+    "name": "error: block scalar, explicit less",
+    "yaml": "a: |4\n  x\n",
+    "error": true
+  },
+  {
+    "name": "block scalar, seq in map",
+    "yaml": "a:\n- |\n  x\n- |\n \ty\n",
+    "value": {
+      "t": "map",
+      "v": [
+        [
+          {
+            "t": "str",
+            "v": "a"
+          },
+          {
+            "t": "seq",
+            "v": [
+              {
+                "t": "str",
+                "v": "x\n"
+              },
+              {
+                "t": "str",
+                "v": "\ty\n"
+              }
+            ]
+          }
+        ]
+      ]
+    }
+  },
+  {
+    "name": "error: block scalar, content then less indented",
+    "yaml": "a: |\n  x\n y\n",
+    "error": true
+  },
+  {
+    "name": "block scalar, crlf",
+    "yaml": "a: |\r\n  x\r\n  \ty\r\n",
+    "value": {
+      "t": "map",
+      "v": [
+        [
+          {
+            "t": "str",
+            "v": "a"
+          },
+          {
+            "t": "str",
+            "v": "x\n\ty\n"
+          }
+        ]
+      ]
+    }
+  },
+  {
+    "name": "block scalar, comment after",
+    "yaml": "a: | # c\n  x\n  # not a comment\n",
+    "value": {
+      "t": "map",
+      "v": [
+        [
+          {
+            "t": "str",
+            "v": "a"
+          },
+          {
+            "t": "str",
+            "v": "x\n# not a comment\n"
+          }
+        ]
+      ]
+    }
+  },
+  {
+    "name": "block scalar, nofinal spaces keep",
+    "yaml": "a: |+\n  x\n  ",
+    "value": {
+      "t": "map",
+      "v": [
+        [
+          {
+            "t": "str",
+            "v": "a"
+          },
+          {
+            "t": "str",
+            "v": "x\n"
+          }
+        ]
+      ]
+    }
+  },
+  {
+    "name": "block scalar, nofinal spaces clip",
+    "yaml": "a: |\n  x\n  ",
+    "value": {
+      "t": "map",
+      "v": [
+        [
+          {
+            "t": "str",
+            "v": "a"
+          },
+          {
+            "t": "str",
+            "v": "x\n"
+          }
+        ]
+      ]
+    }
+  },
+  {
+    "name": "block scalar, nofinal blank keep",
+    "yaml": "a: |+\n  x\n\n",
+    "value": {
+      "t": "map",
+      "v": [
+        [
+          {
+            "t": "str",
+            "v": "a"
+          },
+          {
+            "t": "str",
+            "v": "x\n\n"
+          }
+        ]
+      ]
+    }
+  },
+  {
+    "name": "block scalar, nofinal 2 blank keep",
+    "yaml": "a: |+\n  x\n\n\n  ",
+    "value": {
+      "t": "map",
+      "v": [
+        [
+          {
+            "t": "str",
+            "v": "a"
+          },
+          {
+            "t": "str",
+            "v": "x\n\n\n"
+          }
+        ]
+      ]
+    }
+  },
+  {
+    "name": "block scalar, nofinal strip",
+    "yaml": "a: |-\n  x",
+    "value": {
+      "t": "map",
+      "v": [
+        [
+          {
+            "t": "str",
+            "v": "a"
+          },
+          {
+            "t": "str",
+            "v": "x"
+          }
+        ]
+      ]
+    }
+  },
+  {
+    "name": "block scalar, nofinal empty keep",
+    "yaml": "a: |+",
+    "value": {
+      "t": "map",
+      "v": [
+        [
+          {
+            "t": "str",
+            "v": "a"
+          },
+          {
+            "t": "str",
+            "v": ""
+          }
+        ]
+      ]
+    }
+  },
+  {
+    "name": "block scalar, nofinal empty clip",
+    "yaml": "a: |",
+    "value": {
+      "t": "map",
+      "v": [
+        [
+          {
+            "t": "str",
+            "v": "a"
+          },
+          {
+            "t": "str",
+            "v": ""
+          }
+        ]
+      ]
+    }
+  },
+  {
+    "name": "block scalar, nofinal empty keep sp",
+    "yaml": "a: |+\n  ",
+    "value": {
+      "t": "map",
+      "v": [
+        [
+          {
+            "t": "str",
+            "v": "a"
+          },
+          {
+            "t": "str",
+            "v": ""
+          }
+        ]
+      ]
+    }
+  },
+  {
+    "name": "block scalar, nofinal only blank keep",
+    "yaml": "a: |+\n\n",
+    "value": {
+      "t": "map",
+      "v": [
+        [
+          {
+            "t": "str",
+            "v": "a"
+          },
+          {
+            "t": "str",
+            "v": "\n"
+          }
+        ]
+      ]
+    }
+  },
+  {
+    "name": "block scalar, nofinal nested",
+    "yaml": "a:\n  b: |\n    x\n  c: >\n    y",
+    "value": {
+      "t": "map",
+      "v": [
+        [
+          {
+            "t": "str",
+            "v": "a"
+          },
+          {
+            "t": "map",
+            "v": [
+              [
+                {
+                  "t": "str",
+                  "v": "b"
+                },
+                {
+                  "t": "str",
+                  "v": "x\n"
+                }
+              ],
+              [
+                {
+                  "t": "str",
+                  "v": "c"
+                },
+                {
+                  "t": "str",
+                  "v": "y"
+                }
+              ]
+            ]
+          }
+        ]
+      ]
+    }
+  },
+  {
+    "name": "block scalar, nofinal seq",
+    "yaml": "- |\n  x\n- >+\n  y",
+    "value": {
+      "t": "seq",
+      "v": [
+        {
+          "t": "str",
+          "v": "x\n"
+        },
+        {
+          "t": "str",
+          "v": "y"
+        }
+      ]
+    }
+  },
+  {
+    "name": "block scalar, nofinal content spaces",
+    "yaml": "a: |\n  x\n     ",
+    "value": {
+      "t": "map",
+      "v": [
+        [
+          {
+            "t": "str",
+            "v": "a"
+          },
+          {
+            "t": "str",
+            "v": "x\n   "
+          }
+        ]
+      ]
+    }
+  },
+  {
+    "name": "block scalar, nofinal folded keep",
+    "yaml": "a: >+\n  x\n  y\n\n",
+    "value": {
+      "t": "map",
+      "v": [
+        [
+          {
+            "t": "str",
+            "v": "a"
+          },
+          {
+            "t": "str",
+            "v": "x y\n\n"
+          }
+        ]
+      ]
+    }
+  },
+  {
+    "name": "block scalar, final nl folded keep",
+    "yaml": "a: >+\n  x\n  y\n\n\n",
+    "value": {
+      "t": "map",
+      "v": [
+        [
+          {
+            "t": "str",
+            "v": "a"
+          },
+          {
+            "t": "str",
+            "v": "x y\n\n\n"
+          }
+        ]
+      ]
+    }
+  },
+  {
+    "name": "block scalar, crlf nofinal",
+    "yaml": "a: |\r\n  x",
+    "value": {
+      "t": "map",
+      "v": [
+        [
+          {
+            "t": "str",
+            "v": "a"
+          },
+          {
+            "t": "str",
+            "v": "x"
+          }
+        ]
+      ]
+    }
+  },
+  {
+    "name": "block scalar, crlf final",
+    "yaml": "a: |\r\n  x\r\n",
+    "value": {
+      "t": "map",
+      "v": [
+        [
+          {
+            "t": "str",
+            "v": "a"
+          },
+          {
+            "t": "str",
+            "v": "x\n"
+          }
+        ]
+      ]
+    }
+  },
+  {
+    "name": "block scalar, cr final",
+    "yaml": "a: |\r  x\r",
+    "value": {
+      "t": "map",
+      "v": [
+        [
+          {
+            "t": "str",
+            "v": "a"
+          },
+          {
+            "t": "str",
+            "v": "x\n"
+          }
+        ]
+      ]
+    }
+  },
+  {
+    "name": "error: a tab as indentation",
+    "yaml": "a:\n\tb: 1",
+    "error": true
+  },
+  {
+    "name": "error: a tab as indentation of a sequence",
+    "yaml": "a:\n\t- 1",
+    "error": true
+  },
+  {
+    "name": "a tab in a double-quoted scalar",
+    "yaml": "a: \"x\ty\"",
+    "value": {
+      "t": "map",
+      "v": [
+        [
+          {
+            "t": "str",
+            "v": "a"
+          },
+          {
+            "t": "str",
+            "v": "x\ty"
+          }
+        ]
+      ]
+    }
+  },
+  {
+    "name": "a tab in a single-quoted scalar",
+    "yaml": "a: 'x\ty'",
+    "value": {
+      "t": "map",
+      "v": [
+        [
+          {
+            "t": "str",
+            "v": "a"
+          },
+          {
+            "t": "str",
+            "v": "x\ty"
+          }
+        ]
+      ]
+    }
+  },
+  {
+    "name": "a tab in a block scalar",
+    "yaml": "a: |\n  x\ty\n",
+    "value": {
+      "t": "map",
+      "v": [
+        [
+          {
+            "t": "str",
+            "v": "a"
+          },
+          {
+            "t": "str",
+            "v": "x\ty\n"
+          }
+        ]
+      ]
+    }
+  },
+  {
+    "name": "a carriage return alone ends a line",
+    "yaml": "a: 1\rb: 2",
+    "value": {
+      "t": "map",
+      "v": [
+        [
+          {
+            "t": "str",
+            "v": "a"
+          },
+          {
+            "t": "int",
+            "v": "1"
+          }
+        ],
+        [
+          {
+            "t": "str",
+            "v": "b"
+          },
+          {
+            "t": "int",
+            "v": "2"
+          }
+        ]
+      ]
+    }
+  },
+  {
+    "name": "carriage returns alone in a block scalar",
+    "yaml": "a: |\r  x\r  y\r",
+    "value": {
+      "t": "map",
+      "v": [
+        [
+          {
+            "t": "str",
+            "v": "a"
+          },
+          {
+            "t": "str",
+            "v": "x\ny\n"
+          }
+        ]
+      ]
+    }
+  },
+  {
+    "name": "error: a tab as indentation of a continued scalar",
+    "yaml": "a: x\n  \ty",
+    "error": true
+  },
+  {
+    "name": "error: the character U+0001",
+    "yaml": "a: x\u0001y\n",
+    "error": true
+  },
+  {
+    "name": "error: the character U+0000",
+    "yaml": "a: x\u0000y\n",
+    "error": true
+  },
+  {
+    "name": "error: the character U+007F",
+    "yaml": "a: xy\n",
+    "error": true
+  },
+  {
+    "name": "error: the character U+0080",
+    "yaml": "a: xy\n",
+    "error": true
+  },
+  {
+    "name": "error: the character U+000B",
+    "yaml": "a: x\u000by\n",
+    "error": true
+  },
+  {
+    "name": "error: the character U+000C",
+    "yaml": "a: x\fy\n",
+    "error": true
+  },
+  {
+    "name": "error: the character U+001B in a quoted scalar",
+    "yaml": "a: \"x\u001by\"\n",
+    "error": true
+  },
+  {
+    "name": "error: the character U+0001 in a comment",
+    "yaml": "a: 1 # \u0001\n",
+    "error": true
+  },
+  {
+    "name": "error: the character U+FFFE",
+    "yaml": "a: x￾y\n",
+    "error": true
+  },
+  {
+    "name": "error: the character U+FFFF",
+    "yaml": "a: x￿y\n",
+    "error": true
+  },
+  {
+    "name": "error: the line break U+0085 inside a scalar",
+    "yaml": "a: xy\n",
+    "error": true
+  },
+  {
+    "name": "error: the line break U+2028 inside a scalar",
+    "yaml": "a: x y\n",
+    "error": true
+  },
+  {
+    "name": "the characters U+00A0, U+D7FF, U+E000, U+FFFD and U+10FFFF",
+    "yaml": "a: x ퟿�􏿿y\n",
+    "value": {
+      "t": "map",
+      "v": [
+        [
+          {
+            "t": "str",
+            "v": "a"
+          },
+          {
+            "t": "str",
+            "v": "x ퟿�􏿿y"
+          }
+        ]
+      ]
+    }
+  },
+  {
+    "name": "a byte order mark inside a scalar",
+    "yaml": "a: x﻿y\n",
+    "value": {
+      "t": "map",
+      "v": [
+        [
+          {
+            "t": "str",
+            "v": "a"
+          },
+          {
+            "t": "str",
+            "v": "x﻿y"
+          }
+        ]
+      ]
+    }
+  },
+  {
+    "name": "a byte order mark at the start",
+    "yaml": "﻿a: 1\n",
+    "value": {
+      "t": "map",
+      "v": [
+        [
+          {
+            "t": "str",
+            "v": "a"
+          },
+          {
+            "t": "int",
+            "v": "1"
+          }
+        ]
+      ]
+    }
+  },
+  {
+    "name": "escapes of control characters in a double-quoted scalar",
+    "yaml": "a: \"\\x01\\0\\e\\x7f\\u0085\\uFFFE\"\n",
+    "value": {
+      "t": "map",
+      "v": [
+        [
+          {
+            "t": "str",
+            "v": "a"
+          },
+          {
+            "t": "str",
+            "v": "\u0001\u0000\u001b￾"
+          }
+        ]
+      ]
+    }
   }
 ]

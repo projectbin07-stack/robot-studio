@@ -1,0 +1,6 @@
+<?xml version="1.0"?>
+<!-- "Available functions and symbols" lists True, False and None under the
+     python namespace. Python's grammar does not allow a keyword there. -->
+<robot name="docs_python_true" xmlns:xacro="http://www.ros.org/wiki/xacro">
+  <python value="${python.True}"/>
+</robot>

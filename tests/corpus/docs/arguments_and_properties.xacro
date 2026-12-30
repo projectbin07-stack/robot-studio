@@ -1,0 +1,23 @@
+<?xml version="1.0"?>
+<!-- Documentation section "Arguments vs. properties": the two kinds of
+     parameter, each with its own namespace, so one name can be both. -->
+<robot name="docs_arguments_and_properties" xmlns:xacro="http://www.ros.org/wiki/xacro">
+  <xacro:arg name="width" default="0.3"/>
+  <xacro:arg name="label" default=""/>
+  <xacro:property name="width" value="0.75"/>
+  <same_name argument="$(arg width)" property="${width}" label="[$(arg label)]"/>
+
+  <!-- a property holds text, the value of an expression, or a block of XML -->
+  <xacro:property name="text" value="plain text"/>
+  <xacro:property name="half" value="${width / 2}"/>
+  <xacro:property name="pose">
+    <origin xyz="0 0 ${half}" rpy="0 0 0"/>
+  </xacro:property>
+  <holder text="${text}" half="${half}">
+    <xacro:insert_block name="pose"/>
+  </holder>
+
+  <!-- an argument that looks like a number is one inside an expression -->
+  <typed doubled="${2 * $(arg width)}" through_xacro_arg="${xacro.arg('width')}"
+         label_is_empty="${'$(arg label)' == ''}"/>
+</robot>

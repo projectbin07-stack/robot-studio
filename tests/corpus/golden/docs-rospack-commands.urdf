@@ -1,0 +1,6 @@
+<?xml version="1.0" ?>
+<!-- Documentation section "rospack commands": $(...) substitutions. -->
+<robot name="docs_rospack_commands">
+  <commands arg="from the default" find="@ROOT@/tests/corpus/docs/pkg/docs_demo" in_path="@ROOT@/tests/corpus/docs/pkg/docs_demo/meshes/base.stl" mesh="package://docs_demo/meshes/base.stl" optenv="fallback value" optenv_empty="[]"/>
+  <in_text>meshes are under @ROOT@/tests/corpus/docs/pkg/docs_demo/meshes</in_text>
+</robot>

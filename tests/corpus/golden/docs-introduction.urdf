@@ -1,0 +1,57 @@
+<?xml version="1.0" ?>
+<!-- Documentation section "Introduction": a macro with parameters and defaults,
+     a property local to it built with a conditional expression, and one call
+     per side of the robot. -->
+<robot name="docs_introduction">
+  <link name="torso"/>
+  <link name="left_upperarm"/>
+  <joint name="left_shoulder" type="revolute">
+    <parent link="torso"/>
+    <child link="left_upperarm"/>
+    <origin rpy="0 0 0" xyz="0 0.2 0.5"/>
+    <axis xyz="1 0 0"/>
+    <limit effort="20" lower="-1.5" upper="1.5" velocity="2"/>
+  </joint>
+  <link name="left_forearm"/>
+  <joint name="left_elbow" type="revolute">
+    <parent link="left_upperarm"/>
+    <child link="left_forearm"/>
+    <origin rpy="0 0 0" xyz="0 0 -0.3"/>
+    <axis xyz="0 1 0"/>
+    <limit effort="10" lower="0" upper="2.5" velocity="2"/>
+  </joint>
+  <link name="right_upperarm"/>
+  <joint name="right_shoulder" type="revolute">
+    <parent link="torso"/>
+    <child link="right_upperarm"/>
+    <origin rpy="0 0 0" xyz="0 -0.2 0.5"/>
+    <axis xyz="-1 0 0"/>
+    <limit effort="20" lower="-1.5" upper="1.5" velocity="2"/>
+  </joint>
+  <link name="right_forearm"/>
+  <joint name="right_elbow" type="revolute">
+    <parent link="right_upperarm"/>
+    <child link="right_forearm"/>
+    <origin rpy="0 0 0" xyz="0 0 -0.3"/>
+    <axis xyz="0 -1 0"/>
+    <limit effort="10" lower="0" upper="2.5" velocity="2"/>
+  </joint>
+  <!-- every default at once: no prefix, so no separator either -->
+  <link name="pedestal"/>
+  <link name="upperarm"/>
+  <joint name="shoulder" type="revolute">
+    <parent link="pedestal"/>
+    <child link="upperarm"/>
+    <origin rpy="0 0 0" xyz="0 0.2 0.5"/>
+    <axis xyz="1 0 0"/>
+    <limit effort="20" lower="-1.5" upper="1.5" velocity="2"/>
+  </joint>
+  <link name="forearm"/>
+  <joint name="elbow" type="revolute">
+    <parent link="upperarm"/>
+    <child link="forearm"/>
+    <origin rpy="0 0 0" xyz="0 0 -0.3"/>
+    <axis xyz="0 1 0"/>
+    <limit effort="10" lower="0" upper="2.5" velocity="2"/>
+  </joint>
+</robot>

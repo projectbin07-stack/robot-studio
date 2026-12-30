@@ -1,0 +1,30 @@
+<?xml version="1.0"?>
+<!-- Documentation section "Conditional blocks": xacro:if and xacro:unless,
+     with any expression that gives a Boolean. -->
+<robot name="docs_conditionals" xmlns:xacro="http://www.ros.org/wiki/xacro">
+  <xacro:property name="var" value="useit"/>
+  <xacro:property name="allowed" value="${[1,2,3]}"/>
+
+  <xacro:if value="${var == 'useit'}"><kept by="comparison"/></xacro:if>
+  <xacro:if value="${var.startswith('use') and var.endswith('it')}"><kept by="string methods"/></xacro:if>
+  <xacro:if value="${1 in allowed}"><kept by="membership"/></xacro:if>
+  <xacro:if value="${4 in allowed}"><dropped by="membership"/></xacro:if>
+  <xacro:unless value="${var == 'useit'}"><dropped by="unless"/></xacro:unless>
+  <xacro:unless value="${4 in allowed}"><kept by="unless"/></xacro:unless>
+
+  <!-- the body can be any mix of elements and text, and blocks nest -->
+  <xacro:if value="${len(allowed) == 3}">
+    <outer>
+      <xacro:unless value="${var == 'skip'}">
+        <inner>text of the inner block</inner>
+      </xacro:unless>
+      <xacro:if value="${var == 'skip'}">
+        <dropped by="nested condition"/>
+      </xacro:if>
+    </outer>
+    <second_of_the_body/>
+  </xacro:if>
+
+  <!-- an empty condition body is fine -->
+  <xacro:if value="${var == 'useit'}"/>
+</robot>

@@ -108,6 +108,14 @@ jobs:
         run: python scripts/percent_golden.py --check
       - name: Regenerate the expected results of str methods with Python and fail if they differ
         run: python scripts/str_golden.py --check
+      - name: Regenerate the expected results of str.format with Python and fail if they differ
+        run: python scripts/format_golden.py --check
+      - name: Regenerate the expected results of expressions with the official xacro and fail if they differ
+        run: python scripts/expr_golden.py --check
+      - name: Regenerate what the official xacro makes of the small documents of scripts/doc_golden.py and fail if it differs
+        run: python scripts/doc_golden.py --check
+      - name: Ask expat which characters a name may hold and fail if the reader's tables differ
+        run: python scripts/xml_names.py --check
       - name: Compare Robot Studio's expansion with the goldens
         run: |
           node --test tests/xacro-golden.test.js
@@ -116,6 +124,18 @@ jobs:
         run: |
           node scripts/builder-fixtures.js --check
           node --test --test-name-pattern "official xacro" tests/builder-templates.test.js
+      # minidom writes a quote in text and a line end in an attribute in another
+      # way since Python 3.13, which Robot Studio follows: the documents that
+      # show it are checked with that version. (The documents and expressions
+      # that Python reads in another way since 3.12 are checked above.)
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+      - name: "Python 3.13: the documents that its writer changed, and the expressions once more"
+        run: |
+          python -m pip install -r scripts/requirements-golden.txt
+          python scripts/doc_golden.py --check
+          python scripts/expr_golden.py --check
 
   vendor:
     name: Vendored code matches its pinned upstream

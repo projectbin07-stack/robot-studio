@@ -1,0 +1,22 @@
+<?xml version="1.0"?>
+<!-- What PyYAML makes of scalars, keys and merges, as a xacro sees it:
+     numbers in the bases of YAML 1.1, the words that are bools, tags, dates
+     and times (objects to Python, printed here one by one), keys that are
+     one key to a dict, and merge keys. -->
+<robot name="yaml_values" xmlns:xacro="http://www.ros.org/wiki/xacro">
+  <xacro:property name="cfg" value="${xacro.load_yaml('config/values.yaml')}"/>
+
+  <ints value="${cfg.ints}" sum="${python.sum(cfg.ints)}"/>
+  <floats value="${cfg.floats}" last_is_nan="${cfg.floats[-1] != cfg.floats[-1]}"/>
+  <words value="${cfg.words}"/>
+  <tagged value="${cfg.tagged}" next="${cfg.tagged.int_text + 1}" half="${cfg.tagged.float_of_int / 2}"
+          text="${cfg.tagged.text_of_int * 2}" bare="${cfg.tagged.bare + 1}"/>
+  <dates day="${cfg.dates.day}" time="${cfg.dates.time}" zone="${cfg.dates.zone}" utc="${cfg.dates.utc}"
+         text="${cfg.dates.text}" not_a_date="${cfg.dates.not_a_date}" same_day="${str(cfg.dates.day) == cfg.dates.text}"/>
+  <!-- in a list, so that the line breaks are written as \n -->
+  <scalars value="${[cfg.plain, cfg.folded]}"/>
+  <keys value="${cfg['keys']}" one="${cfg['keys'][1]}" text="${cfg['keys']['1']}" count="${len(cfg['keys'])}"
+        by_bool="${cfg['keys'][True]}" by_float="${cfg['keys'][1.0]}"/>
+  <merge arm="${cfg.arm}" extra="${cfg.both.extra}" type="${cfg.both.type}" z="${cfg.both.z}" count="${len(cfg.both)}"
+         names="${[j.name for j in cfg.joints]}" limits="${[j.limit for j in cfg.joints]}"/>
+</robot>

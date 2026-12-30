@@ -1,0 +1,10 @@
+<?xml version="1.0" ?>
+<!-- Documentation section "Evaluation order": a property is evaluated when
+     it is first used, unless lazy_eval="false" asks for it at once. -->
+<robot name="docs_evaluation_order">
+  <lazy var2="84"/>
+  <lazy scaled="20"/>
+  <lazy base="3" scaled_again="20"/>
+  <eager text="some mixed case"/>
+  <eager count="3"/>
+</robot>
