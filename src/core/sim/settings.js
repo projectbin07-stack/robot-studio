@@ -156,7 +156,10 @@ export function normalizeSettings(given) {
       throw new RangeError(`${path || "settings"} must be an object`);
     for (const k of Object.keys(over)) {
       const key = path ? `${path}.${k}` : k;
-      if (!(k in base)) throw new RangeError(`unknown simulation setting '${key}'`);
+      // A setting is a field of the defaults themselves. What every object
+      // inherits ("__proto__", "constructor", "toString") is none: followed,
+      // it would lead a value from a link or a file into Object.prototype.
+      if (!Object.hasOwn(base, k)) throw new RangeError(`unknown simulation setting '${key}'`);
       const b = base[k];
       const v = over[k];
       if (key === "imu.calibration") base[k] = v ?? null;
@@ -188,6 +191,28 @@ export function normalizeSettings(given) {
   if (s.lidar.minRange >= s.lidar.maxRange)
     throw new RangeError("lidar.minRange must be below lidar.maxRange");
   return /** @type {SimSettings} */ (s);
+}
+
+/**
+ * Put a value at a dotted key ("drive.pid.kp") of settings that are being
+ * collected, for normalizeSettings() to check. Only fields of the objects
+ * themselves are followed and made, so that a key such as
+ * "constructor.prototype.x" stays a key, which is then refused as unknown.
+ * @param {Record<string, any>} given
+ * @param {string} dotted
+ * @param {unknown} value
+ */
+export function setSetting(given, dotted, value) {
+  /** @param {Record<string, any>} o @param {string} k @param {unknown} v */
+  const own = (o, k, v) =>
+    Object.defineProperty(o, k, { value: v, enumerable: true, writable: true, configurable: true });
+  const keys = dotted.split(".");
+  let cur = given;
+  for (const k of keys.slice(0, -1)) {
+    if (!Object.hasOwn(cur, k) || cur[k] === null || typeof cur[k] !== "object") own(cur, k, {});
+    cur = cur[k];
+  }
+  own(cur, keys[keys.length - 1], value);
 }
 
 /**

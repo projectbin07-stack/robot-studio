@@ -9,7 +9,7 @@
 import { simRobot } from "../sim/robot.js";
 import { createSim, step, DT } from "../sim/sim.js";
 import { bundledWorld, parseSimWorld } from "../sim/world.js";
-import { normalizeSettings } from "../sim/settings.js";
+import { normalizeSettings, setSetting } from "../sim/settings.js";
 import { recordingFiles } from "../sim/record.js";
 import { wrapAngle } from "../sim/se2.js";
 
@@ -116,10 +116,7 @@ export function simulateSchedule(input, sched, rec, o) {
     if (!m) throw new Error(`--set expects key=value, got '${kv}'`);
     const v = m[2] === "true" ? true : m[2] === "false" ? false : Number(m[2]);
     if (typeof v === "number" && !Number.isFinite(v)) throw new Error(`--set ${kv}: not a number`);
-    const keys = m[1].split(".");
-    let cur = given;
-    for (const k of keys.slice(0, -1)) cur = cur[k] ??= {};
-    cur[keys[keys.length - 1]] = v;
+    setSetting(given, m[1], v);
   }
   if (o.ideal)
     given.drive = {

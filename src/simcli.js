@@ -11,7 +11,7 @@ import { modelFromDoc } from "./core/builder/editor.js";
 import { TEMPLATES, generate } from "./core/builder/templates.js";
 import { simRobot } from "./core/sim/robot.js";
 import { WORLDS, bundledWorld, parseSimWorld } from "./core/sim/world.js";
-import { normalizeSettings } from "./core/sim/settings.js";
+import { normalizeSettings, setSetting } from "./core/sim/settings.js";
 import { createSim, step, simErrors, DT } from "./core/sim/sim.js";
 import { ROUTES, createRoute } from "./core/sim/routes.js";
 import { recordingFiles } from "./core/sim/record.js";
@@ -202,10 +202,7 @@ function run(values, positionals, io) {
   for (const s of values.set ?? []) {
     const m = /^([A-Za-z.]+)=(.*)$/.exec(s);
     if (!m) throw new SimUsage(`--set expects key=value, got '${s}'`);
-    const keys = m[1].split(".");
-    let cur = given;
-    for (const k of keys.slice(0, -1)) cur = cur[k] ??= {};
-    cur[keys[keys.length - 1]] = settingValue(m[2]);
+    setSetting(given, m[1], settingValue(m[2]));
   }
   if (values.ideal) {
     given.drive = {
