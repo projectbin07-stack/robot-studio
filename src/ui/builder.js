@@ -39,6 +39,20 @@ export function h(tag, attrs = {}, children = []) {
 const show = (v) => (Object.is(v, -0) ? "0" : String(Number(v.toPrecision(12))));
 
 /**
+ * Show an origin in the joint's fields of the panel without entering it: where a drag in
+ * the 3D view has it so far. The panel is drawn again when the drag ends.
+ * @param {HTMLElement} host
+ * @param {import("../core/builder/document.js").Origin} origin
+ */
+export function showJointOrigin(host, origin) {
+  for (const part of /** @type {const} */ (["xyz", "rpy"]))
+    for (const k of [0, 1, 2]) {
+      const input = host.querySelector(`[data-key="joint.${part}.${k}"]`);
+      if (input instanceof HTMLInputElement) input.value = show(origin[part][k]);
+    }
+}
+
+/**
  * A number input that reports a finite value on change (Enter or leaving
  * the field); invalid text is marked and not reported.
  * @param {number | null} value

@@ -231,6 +231,11 @@ performance: [docs/simulation.md](docs/simulation.md).
   axis, limits, geometry, colour, mass, inertia. Add child, add sensor,
   duplicate and delete subtrees. Undo/redo with Ctrl+Z / Ctrl+Y; Delete
   removes the selected link. Checks and the 3D view update after every edit.
+- **Drag it into place:** the selected link carries handles in the 3D
+  view. Arrows move its joint along the parent link's axes in 1 mm steps,
+  rings turn it about its own axes in 1° steps (Shift: 1 cm and 15°). The
+  links below follow the pointer, the numbers show as they change, and one
+  drag is one undo step; Escape drops it.
 - **Edit an opened model:** any URDF, xacro, package folder or zip becomes
   an editable robot (its expansion; meshes still resolve).
 - **Inertia from geometry** with urdf-inspector's formulas, rotated with
@@ -248,6 +253,10 @@ Details, formats and how each export is verified: [docs/builder.md](docs/builder
 | Arm template, dark theme                                                   | Imported R2D2 tutorial robot being edited                                         |
 | -------------------------------------------------------------------------- | --------------------------------------------------------------------------------- |
 | ![Six-joint arm template in the dark theme](docs/img/builder-arm-dark.png) | ![URDF tutorial robot imported into the builder](docs/img/builder-r2d2-light.png) |
+
+| An arrow held: the wheel follows the pointer                                                                                                          | A ring held: the LiDAR turns about its own z                                                                                   |
+| ----------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
+| ![The front left wheel of the mecanum template dragged along x by its arrow, the edit bar showing the new x](docs/img/builder-handles-move-light.png) | ![The LiDAR of the mecanum template turned by a ring, the yaw shown in the edit bar](docs/img/builder-handles-rotate-dark.png) |
 
 ## Viewer features (0.1)
 
@@ -529,8 +538,9 @@ node scripts/bag-roundtrip.mjs --original run --imported imported
   selection.
 - The checks are urdf-inspector's; a clean report is not proof that the
   model is right.
-- Builder: numeric fields only (no transform gizmo); mimic and dynamics are
-  not editable in the panel; a xacro file is imported as its expansion
+- Builder: the handles in the 3D view move and turn joint origins only, one
+  axis at a time; mimic and dynamics are not editable in the panel; a xacro
+  file is imported as its expansion
   (macros and properties are not kept); the xacro export is parametrised
   only while the robot is exactly a template's output; mecanum-kinematics
   export only for four-wheel bases (no differential model there); template

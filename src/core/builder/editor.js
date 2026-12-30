@@ -68,7 +68,7 @@ export class Editor {
    */
   apply(op) {
     const next = applyOp(this.doc, op);
-    this.past.push({ doc: this.doc, label: describeOp(op) });
+    this.past.push({ doc: this.doc, label: describeOp(op, this.doc) });
     if (this.past.length > HISTORY_LIMIT) this.past.shift();
     this.future = [];
     return this.set(next);

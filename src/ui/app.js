@@ -12,6 +12,8 @@ import { STUDIO_CHECKS } from "../core/model.js";
 import { decodeState, encodeState } from "./state.js";
 import { fsFromDrop, fsFromFileList } from "./files.js";
 import { RobotView } from "./view3d.js";
+import { OriginGizmo } from "./gizmo.js";
+import { forwardKinematics } from "../../vendor/urdf-inspector/src/core/fk.js";
 import { VERSION } from "../core/version.js";
 import { Editor } from "../core/builder/editor.js";
 import { EditError } from "../core/builder/ops.js";
@@ -34,9 +36,9 @@ import {
 import { mecanumConfig } from "../core/builder/drive.js";
 import { AUTOSAVE_KEY, decodeAutosave, encodeAutosave } from "../core/builder/storage.js";
 import { addChild, addSensor, collisionFromVisual } from "../core/builder/actions.js";
-import { rootLinks } from "../core/builder/document.js";
+import { rootLinks, subtree } from "../core/builder/document.js";
 import { VirtualFs as EmptyFs } from "../core/vfs.js";
-import { renderProperties, renderTemplateForm } from "./builder.js";
+import { renderProperties, renderTemplateForm, showJointOrigin } from "./builder.js";
 import { initSim } from "./simui.js";
 import { initRos } from "./rosui.js";
 import { deepEqual } from "../core/builder/document.js";
@@ -87,6 +89,91 @@ const NO_FILES = new EmptyFs();
 const viewFs = () => (editor ? (editMeshFs ?? NO_FILES) : /** @type {VirtualFs} */ (fs));
 
 const view = new RobotView($("view"), (link) => select(link ? { kind: "link", name: link } : null));
+/**
+ * The builder's handles in the 3D view: drag one to move or turn the joint
+ * of the selected link. Shown while editing, and not while the view shows a
+ * simulation, a robot or a replay.
+ */
+/** What the edit bar said before a handle was taken. @type {string | null} */
+let statusBeforeDrag = null;
+const gizmo = new OriginGizmo(view, {
+  // "simulating": the view shows a world (a simulation, a robot or a recording), not the model alone.
+  enabled: () => editor !== null && !document.body.classList.contains("simulating"),
+  onDrag(text, origin) {
+    const status = $("edit-status");
+    if (text === null || origin === null) {
+      // The fields show the document again; an edit, if this drag makes one, follows.
+      status.textContent = statusBeforeDrag ?? "";
+      statusBeforeDrag = null;
+      renderDetails(state.selected);
+      return;
+    }
+    statusBeforeDrag ??= status.textContent ?? "";
+    status.textContent = `${gizmo.target?.joint ?? ""}: ${text}`;
+    showJointOrigin($("details"), origin);
+  },
+  onCommit(joint, origin) {
+    if (!editor) return false;
+    const before = editor.version;
+    edit({ type: "setOrigin", target: { kind: "joint", name: joint }, origin });
+    return editor.version !== before;
+  },
+  onRefuse: (text) => flash(text),
+});
+
+// The handles come and go with the classes of the page: draw the view when one changes.
+// A handle that is held when they go (a simulation begins) is let go of, and nothing is edited.
+new MutationObserver(() => {
+  if (gizmo.drag && !gizmo.active) gizmo.finish(false);
+  view.render();
+}).observe(document.body, {
+  attributes: true,
+  attributeFilter: ["class"],
+});
+
+/**
+ * Put the handles on the joint that the selection stands for: a joint, or the one that
+ * carries a link. The caller draws the view next.
+ * @param {Record<string, number>} q the joint positions the view shows
+ * @param {boolean} posed the view has just put its links where the document has them
+ */
+function updateGizmo(q, posed) {
+  const sel = state.selected;
+  const tree = model?.report?.context?.tree;
+  const joint =
+    editor && sel && tree && gizmo.host.enabled()
+      ? editor.doc.joints.find((j) => (sel.kind === "joint" ? j.name : j.child) === sel.name)
+      : undefined;
+  const parentWorld = joint && tree ? forwardKinematics(tree, q).get(joint.parent) : undefined;
+  gizmo.setTarget(
+    editor && joint && parentWorld
+      ? {
+          joint: joint.name,
+          parentWorld,
+          origin: joint.origin,
+          links: subtree(editor.doc, joint.child),
+        }
+      : null,
+    posed,
+    false,
+  );
+}
+// Whenever the view poses the robot: a new document, a joint slider, the end of a simulation.
+view.afterPose.push((q) => updateGizmo(q, true));
+
+/** @param {import("./gizmo.js").GizmoMode} mode */
+function setGizmoMode(mode) {
+  gizmo.setMode(mode);
+  for (const b of document.querySelectorAll("button[data-gizmo]"))
+    b.setAttribute("aria-pressed", String(/** @type {HTMLElement} */ (b).dataset.gizmo === mode));
+}
+for (const b of document.querySelectorAll("button[data-gizmo]"))
+  b.addEventListener("click", () =>
+    setGizmoMode(
+      /** @type {import("./gizmo.js").GizmoMode} */ (/** @type {HTMLElement} */ (b).dataset.gizmo),
+    ),
+  );
+setGizmoMode("move");
 /** The ROS 2 panel (set up at the end of this module). @type {ReturnType<typeof initRos> | null} */
 let rosUi = null;
 /** The simulation panel (set up at the end of this module). @type {ReturnType<typeof initSim> | null} */
@@ -652,6 +739,7 @@ function select(sel) {
       : sel.kind === "link"
         ? sel.name
         : (tree?.joints.get(sel.name)?.child ?? null);
+  updateGizmo(state.q, false);
   view.highlight(link);
   renderDetails(sel);
   saveUrl();
@@ -963,7 +1051,8 @@ function deleteSelected() {
 $("btn-delete").addEventListener("click", deleteSelected);
 
 window.addEventListener("keydown", (e) => {
-  if (!editor) return;
+  // Not while a handle is held: a drag is one edit, and Escape (in gizmo.js) drops it.
+  if (!editor || gizmo.drag) return;
   const t = /** @type {HTMLElement | null} */ (e.target);
   if (t && (t.tagName === "INPUT" || t.tagName === "SELECT" || t.tagName === "TEXTAREA")) return;
   const mod = e.ctrlKey || e.metaKey;
@@ -1024,6 +1113,7 @@ function updateEditUi() {
   $("edit-bar").hidden = !on;
   $("p-export").hidden = !on;
   $("btn-edit-model").hidden = on;
+  $("hint-edit").hidden = !on;
   $("details-title").textContent = on ? "Properties" : "Details";
   $("btn-restore").hidden = on || readAutosave() === null;
   if (!on) {
@@ -1178,6 +1268,7 @@ rosUi = initRos({
 
 // ---------------------------------------------------------------- start
 document.title = `Robot Studio ${VERSION}`;
+$("version").textContent = VERSION;
 // The first-run panel: on a plain visit (no state in the link).
 initWelcome({ firstVisit: location.search === "" && location.hash === "" });
 applyTheme();

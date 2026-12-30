@@ -71,11 +71,11 @@ function assertUndoRedo(start, op) {
   const after = clone(ed.doc);
   assert.ok(!deepEqual(before, after), `${op.type} changed nothing`);
   assert.ok(ed.canUndo && !ed.canRedo);
-  assert.equal(ed.undoLabel, describeOp(op));
+  assert.equal(ed.undoLabel, describeOp(op, before));
   assert.ok(ed.undo());
   assert.ok(deepEqual(ed.doc, before), `${op.type}: undo did not restore the document`);
   assert.equal(toUrdf(ed.doc), toUrdf(before));
-  assert.equal(ed.redoLabel, describeOp(op));
+  assert.equal(ed.redoLabel, describeOp(op, before));
   assert.ok(ed.redo());
   assert.ok(deepEqual(ed.doc, after), `${op.type}: redo did not reapply`);
   return ed;
@@ -417,6 +417,49 @@ test("operations reject invalid input and leave the document unchanged", () => {
   assert.ok(!ed.canUndo && !ed.undo() && !ed.redo());
   assert.equal(ed.undoLabel, null);
   assert.equal(ed.redoLabel, null);
+});
+
+test("what the undo button says of a new origin: a move, or a turn when xyz stays", () => {
+  const ed = new Editor(generate("mecanum"));
+  /** @type {import("../src/core/builder/ops.js").OriginTarget} */
+  const lidar = { kind: "joint", name: "lidar_joint" };
+  const was = clone(
+    /** @type {any} */ (ed.doc.joints.find((j) => j.name === "lidar_joint")).origin,
+  );
+  ed.apply({ type: "setOrigin", target: lidar, origin: { xyz: was.xyz, rpy: [0, 0, 0.5] } });
+  assert.equal(ed.undoLabel, "turn lidar_joint");
+  ed.apply({ type: "setOrigin", target: lidar, origin: { xyz: [0.1, 0, 0.2], rpy: [0, 0, 0.5] } });
+  assert.equal(ed.undoLabel, "move lidar_joint");
+  ed.apply({ type: "setOrigin", target: lidar, origin: { xyz: [0.2, 0, 0.2], rpy: [0, 0, 1] } });
+  assert.equal(ed.undoLabel, "move lidar_joint");
+  // The same origin again is still an edit, and neither.
+  ed.apply({ type: "setOrigin", target: lidar, origin: { xyz: [0.2, 0, 0.2], rpy: [0, 0, 1] } });
+  assert.equal(ed.undoLabel, "move lidar_joint");
+  /** @type {import("../src/core/builder/ops.js").OriginTarget[]} */
+  const shapes = [
+    { kind: "visual", link: "base_link", index: 0 },
+    { kind: "collision", link: "base_link", index: 0 },
+    { kind: "inertial", link: "base_link" },
+  ];
+  for (const target of shapes) {
+    const what = `base_link ${target.kind}`;
+    ed.apply({ type: "setOrigin", target, origin: { xyz: [0, 0, 0.5], rpy: [0, 0, 0] } });
+    assert.equal(ed.undoLabel, `move ${what}`);
+    ed.apply({ type: "setOrigin", target, origin: { xyz: [0, 0, 0.5], rpy: [0.1, 0, 0] } });
+    assert.equal(ed.undoLabel, `turn ${what}`);
+  }
+  // Without the document, or for a target that is not in it, it is a move.
+  /** @type {EditOp & { type: "setOrigin" }} */
+  const op = { type: "setOrigin", target: lidar, origin: { xyz: [0.2, 0, 0.2], rpy: [0, 0, 2] } };
+  assert.equal(describeOp(op), "move lidar_joint");
+  assert.equal(describeOp(op, ed.doc), "turn lidar_joint");
+  for (const target of /** @type {import("../src/core/builder/ops.js").OriginTarget[]} */ ([
+    { kind: "joint", name: "nowhere" },
+    { kind: "visual", link: "nowhere", index: 0 },
+    { kind: "visual", link: "base_link", index: 99 },
+    { kind: "inertial", link: "nowhere" },
+  ]))
+    assert.match(describeOp({ ...op, target }, ed.doc), /^move /);
 });
 
 test("renames update every reference: joints, mimic, sensors, findings targets", () => {

@@ -564,10 +564,24 @@ export function applyOp(input, op) {
 }
 
 /**
+ * The origin that a target names in a document, if it is there.
+ * @param {RobotDoc} doc
+ * @param {OriginTarget} t
+ * @returns {Origin | undefined}
+ */
+function originAt(doc, t) {
+  if (t.kind === "joint") return doc.joints.find((j) => j.name === t.name)?.origin;
+  const l = doc.links.find((x) => x.name === t.link);
+  if (t.kind === "inertial") return l?.inertial?.origin;
+  return (t.kind === "visual" ? l?.visuals : l?.collisions)?.[t.index]?.origin;
+}
+
+/**
  * A short description of an operation for the undo/redo buttons.
  * @param {EditOp} op
+ * @param {RobotDoc} [doc] the document it is applied to: a new origin that keeps xyz is a turn, not a move
  */
-export function describeOp(op) {
+export function describeOp(op, doc) {
   switch (op.type) {
     case "setRobotName":
       return `rename robot to ${op.name}`;
@@ -584,8 +598,14 @@ export function describeOp(op) {
       return `duplicate ${op.name}`;
     case "setJoint":
       return `edit ${op.name}`;
-    case "setOrigin":
-      return `move ${op.target.kind === "joint" ? op.target.name : `${op.target.link} ${op.target.kind}`}`;
+    case "setOrigin": {
+      const was = doc && originAt(doc, op.target);
+      const turn =
+        was &&
+        was.xyz.every((v, i) => v === op.origin.xyz[i]) &&
+        was.rpy.some((v, i) => v !== op.origin.rpy[i]);
+      return `${turn ? "turn" : "move"} ${op.target.kind === "joint" ? op.target.name : `${op.target.link} ${op.target.kind}`}`;
+    }
     case "setGeometry":
     case "addShape":
     case "removeShape":
