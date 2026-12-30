@@ -15,6 +15,11 @@
 // arguments, where naming one was a NameError before. Robot Studio gives
 // what Python gives since then.
 //
+// tests/fixtures/doc/declaration.json holds the documents whose XML
+// declaration gives a version that is not "1." and digits: the newer
+// releases of expat refuse them (2.8.5 and 2.9.0 do), the older ones took
+// any value (2.6.0 to 2.8.1). Robot Studio refuses them.
+//
 // What Robot Studio refuses although the official xacro reads it is listed
 // below with its reason, and the number of refusals is pinned.
 
@@ -30,7 +35,8 @@ const read = (name) =>
 const ANY_VERSION = read("expected.json");
 const SINCE_312 = read("python312.json");
 const SINCE_313 = read("python313.json");
-const CASES = [...ANY_VERSION, ...SINCE_312, ...SINCE_313];
+const DECLARATION = read("declaration.json");
+const CASES = [...ANY_VERSION, ...SINCE_312, ...SINCE_313, ...DECLARATION];
 
 /**
  * What Robot Studio refuses although the official xacro reads it: the
@@ -109,15 +115,17 @@ test("documents give what the official xacro gives for every case of the fixture
     Object.fromEntries(refused),
     Object.fromEntries(REFUSALS.map(([reason, , count]) => [reason, count])),
   );
-  assert.equal(ANY_VERSION.length, 1885);
+  assert.equal(ANY_VERSION.length, 1860);
   assert.equal(SINCE_312.length, 11);
   assert.equal(SINCE_313.length, 14);
+  assert.equal(DECLARATION.length, 51);
+  assert.ok(DECLARATION.every((c) => c.error === "ExpatError"));
   // What the fixture is made of: the documents that expat does not read
   // are the largest part, and each of them is refused here as well.
-  assert.equal(kinds.get("ExpatError"), 1181);
+  assert.equal(kinds.get("ExpatError"), 1206);
   const refusals = REFUSALS.reduce((n, [, , count]) => n + count, 0);
   assert.equal(refusals, 10);
-  assert.equal(kinds.get("same text"), 591 + 10 + 14 - refusals);
+  assert.equal(kinds.get("same text"), 592 + 10 + 14 - refusals);
   assert.equal(kinds.get("writer"), 7);
   const failing = CASES.filter((c) => c.error !== undefined).length;
   assert.equal(

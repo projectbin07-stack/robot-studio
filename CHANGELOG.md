@@ -10,7 +10,7 @@ Validation: software tests only; nothing here touches a robot.
 
 Until now Robot Studio's xacro was compared with the official one on whole
 robot descriptions. This release compares it at the edges too: every
-section of the xacro documentation, 2,478 expressions, 1,910 small
+section of the xacro documentation, 2,478 expressions, 1,936 small
 documents and 2,572 YAML documents, each with the answer of the
 official xacro, Python or PyYAML stored next to it. Where the two differed,
 Robot Studio changed. What it still does not do is listed in
@@ -68,10 +68,12 @@ accepted. Each stops with a message that says what to change.
 - **A xacro file must be well-formed XML with namespaces.** A file that
   uses `xacro:` without `xmlns:xacro="http://www.ros.org/wiki/xacro"` on
   its root, a prefix that nothing declares, `--` inside a comment, an XML
-  declaration that is not at the very start, `]]>` in text and a reference
-  to a character that XML does not allow are errors, as they are for the
-  official xacro. A plain URDF is still read leniently, now with the
-  warning above.
+  declaration that is not at the very start or whose version is not `1.`
+  and digits, `]]>` in text and a reference to a character that XML does
+  not allow are errors, as they are for the official xacro (the version
+  only where its Python has a recent expat: 2.8.5 and 2.9.0 check it,
+  2.6.0 to 2.8.1 take any value). A plain URDF is still read leniently,
+  now with the warning above.
 - **`xacro:attribute` and `xacro:element` need text**: a number as the
   value or the name (`value="${1.5}"`) is an error, as the official xacro
   fails on it; 1.4.0 wrote `1.5`. Write `${str(1.5)}`. A value that is
@@ -177,8 +179,8 @@ through twice.
   - 2,478 expressions against the official xacro's own evaluation: 2,368
     identical values or exceptions of the same type, 110 documented
     refusals, each pinned by its reason;
-  - 1,910 small documents against the official xacro: 605 give the same
-    text byte for byte, 1,295 fail in both (1,181 of them are no XML to
+  - 1,936 small documents against the official xacro: 606 give the same
+    text byte for byte, 1,320 fail in both (1,206 of them are no XML to
     expat), 10 are documented refusals;
   - 4,000 `str.format` calls and 2,000 `%` formats against Python: all
     identical;

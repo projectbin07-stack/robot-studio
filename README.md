@@ -256,7 +256,7 @@ Details, formats and how each export is verified: [docs/builder.md](docs/builder
   methods and both ways of formatting, lists, dicts, sets, comprehensions
   and `lambda`. Errors name file:line and the macro and include trace.
   Checked against the official xacro, Python and PyYAML on 91 robot
-  descriptions and documentation examples, 2,478 expressions, 1,910 small
+  descriptions and documentation examples, 2,478 expressions, 1,936 small
   documents and 2,572 YAML documents, and bounded in the time and
   memory a file can take. What is supported, the honest unsupported list
   and the limits: [docs/xacro.md](docs/xacro.md).

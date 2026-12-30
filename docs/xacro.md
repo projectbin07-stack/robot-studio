@@ -70,7 +70,7 @@ out changed there.
 A robot description is well-formed XML written by someone who knows xacro.
 What happens at the edges (a file that is almost XML, a name in another
 script, a parameter list with a stray character) no such file shows, so
-`scripts/doc_golden.py` gives 1,910 small documents to the official xacro,
+`scripts/doc_golden.py` gives 1,936 small documents to the official xacro,
 one file each, and stores the text it writes or the type of the exception
 (`tests/fixtures/doc/`). They cover:
 
@@ -90,13 +90,14 @@ text, to the byte, or a failure of the same kind:
 
 | Documents                                                                                                                   | Outcome                                                                                                                                                                                                                                    |
 | --------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| 615 that the official xacro expands                                                                                         | 605 give the same text byte for byte; 10 are refused on purpose, each pinned by its reason: a DOCTYPE with an internal subset (4), an entity that only an external DTD could declare (3), a set written in braces inside `$(eval ...)` (3) |
-| 1,295 that the official xacro does not: 1,181 that are no XML to its reader (expat), the rest errors of xacro and of Python | all 1,295 fail here too, and for a reason of the same kind: what is no XML there is no XML here                                                                                                                                            |
+| 616 that the official xacro expands                                                                                         | 606 give the same text byte for byte; 10 are refused on purpose, each pinned by its reason: a DOCTYPE with an internal subset (4), an entity that only an external DTD could declare (3), a set written in braces inside `$(eval ...)` (3) |
+| 1,320 that the official xacro does not: 1,206 that are no XML to its reader (expat), the rest errors of xacro and of Python | all 1,320 fail here too, and for a reason of the same kind: what is no XML there is no XML here                                                                                                                                            |
 
-11 of the documents are read in another way by Python since 3.12, and 14
-are written in another way since 3.13 (see [Which Python](#which-python)).
-They are in files of their own, and CI checks the fixture with both
-versions.
+11 of the documents are read in another way by Python since 3.12, 14 are
+written in another way since 3.13, and 51 have an XML declaration whose
+version only an older expat takes (see [Which Python](#which-python)).
+They are in files of their own, and CI checks the fixture with Python 3.12
+and 3.13, both with expat 2.9.0.
 
 ### Expressions, one by one
 
@@ -348,8 +349,10 @@ official xacro. In particular:
   name may hold is asked of expat itself: the letters, digits and marks of
   XML 1.0 before its fifth edition, in any script of the basic plane.
 - The XML declaration stands at the very start or not at all, with
-  `version`, `encoding` and `standalone` in that order. The encoding it
-  names is not used: xacro opens a file as text, UTF-8 where ROS runs.
+  `version`, `encoding` and `standalone` in that order. The version is
+  `1.` and digits (`1.0`, `1.1`), as XML writes it; which one changes
+  nothing. The encoding it names is not used: xacro opens a file as text,
+  UTF-8 where ROS runs.
 - `--` inside a comment, `]]>` in text, `<` in an attribute value, a
   second attribute of the same name, a character that XML does not allow
   (most control characters, U+FFFE, U+FFFF), written out or as a reference
@@ -396,6 +399,15 @@ the same files as CI: an expression or a document whose answer depends on
 the version is in a file of its own (`python312.json`,
 `python312-313.json`, `python313.json`), which only the versions that
 agree with it write and check.
+
+**Which expat.** Python reads XML with the expat it was built with, and
+expat changed too: its newer releases check that the version of an XML
+declaration is `1.` and digits, as XML writes it. Measured: expat 2.8.5
+and 2.9.0 refuse `<?xml version="2.0"?>` and `<?xml version=""?>`; expat
+2.6.0 to 2.8.1 take any value there. Robot Studio refuses them, as the
+newer expat does, which is the one in CI (2.9.0). An official xacro on a
+Python with an older expat expands such a file; the 51 documents that show
+it are in `declaration.json`, which only an expat that checks writes.
 
 ## Not supported (honest list)
 

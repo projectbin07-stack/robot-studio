@@ -36,6 +36,14 @@ argument was a NameError, and gives its list since. Robot Studio gives
 what Python gives since 3.12. Those documents are in
 tests/fixtures/doc/python312.json, which an older Python leaves as it is.
 
+expat changed as well. XML writes the version of a declaration as "1." and
+digits, and the newer releases of expat check that: expat 2.8.5 and 2.9.0
+refuse version="2.0" or version="", which 2.6.0 to 2.8.1 took, as they
+took any value. Robot Studio refuses them, as XML says. A document whose
+declaration gives another version goes to
+tests/fixtures/doc/declaration.json, which an expat that takes any value
+leaves as it is.
+
 Usage: python scripts/doc_golden.py            (writes the files)
        python scripts/doc_golden.py --check    (fails if one would change)
 """
@@ -45,13 +53,15 @@ from __future__ import annotations
 import io
 import itertools
 import json
+import re
 import shutil
 import sys
 import tempfile
 import warnings
 from contextlib import redirect_stderr
 from pathlib import Path
-from xml.dom import Node
+from xml.dom import Node, minidom
+from xml.parsers.expat import ExpatError
 
 import xacro
 
@@ -59,6 +69,7 @@ ROOT = Path(__file__).resolve().parent.parent
 EXPECTED = ROOT / "tests" / "fixtures" / "doc" / "expected.json"
 EXPECTED_312 = ROOT / "tests" / "fixtures" / "doc" / "python312.json"
 EXPECTED_313 = ROOT / "tests" / "fixtures" / "doc" / "python313.json"
+EXPECTED_DECLARATION = ROOT / "tests" / "fixtures" / "doc" / "declaration.json"
 MUTATIONS = 1000
 
 NS = 'xmlns:xacro="http://www.ros.org/wiki/xacro"'
@@ -120,6 +131,13 @@ def documents() -> list[str]:
         'version="a_b-c.d"', 'version="1 0"', 'version = "1.0"', 'version\n=\n"1.0"',
         'VERSION="1.0"', 'version="1.0', "version=1.0", 'version="1.0" version="1.0"',
         'version="\u00e9"',
+        # "1." and digits is a version to every expat; another one only to the older ones.
+        'version="1.2"', 'version="1.9"', 'version="1.10"', 'version="1.00"', "version='1.01'",
+        'version="1."', 'version="1"', 'version="1.a"', 'version="1.0a"', 'version="1.0.0"',
+        'version="01.0"', 'version="0.9"', 'version="2"', 'version="10"', 'version="11.0"',
+        'version="a"', 'version="1_0"', 'version="1-0"', 'version="-1.0"', 'version=".1"',
+        'version="1.0."', "version='2.0'", 'version = "2.0"', 'version="1.\u0663"',
+        'version="2.0" encoding="UTF-8"', 'version="2.0" standalone="yes"',
     ]  # fmt: skip
     encodings = [
         "", ' encoding="UTF-8"', " encoding='utf-8'", ' encoding=""', ' encoding="8bit"',
@@ -527,6 +545,26 @@ def documents_312() -> list[str]:
     ]
 
 
+VERSION_OF = re.compile("\ufeff?<\\?xml[ \t\r\n]+version[ \t\r\n]*=[ \t\r\n]*(?:\"([^\"]*)\"|'([^']*)')")
+
+
+def other_version(text: str) -> bool:
+    """True where the XML declaration gives a version that is not "1." and digits."""
+    m = VERSION_OF.match(text)
+    if m is None:
+        return False
+    return re.fullmatch("1\\.[0-9]+", m.group(1) if m.group(1) is not None else m.group(2)) is None
+
+
+def expat_checks_version() -> bool:
+    """True where this Python's expat checks the version of an XML declaration (2.8.5 does, 2.8.1 not)."""
+    try:
+        minidom.parseString('<?xml version="2.0"?><r/>')
+    except ExpatError:
+        return True
+    return False
+
+
 def writer_changed(node: Node) -> bool:
     """True where minidom writes the tree in another way since Python 3.13."""
     if node.nodeType == Node.TEXT_NODE:
@@ -576,7 +614,14 @@ def main() -> int:
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
     assert not any(changed for _, changed in found_312)
+    declared = [(c, changed) for c, changed in found if other_version(c["doc"])]
+    found = [(c, changed) for c, changed in found if not other_version(c["doc"])]
     files = [(EXPECTED, [c for c, changed in found if not changed])]
+    if expat_checks_version():
+        assert not any(changed for _, changed in declared)
+        files.append((EXPECTED_DECLARATION, [c for c, _ in declared]))
+    else:
+        print(f"{EXPECTED_DECLARATION.name}: left as it is, an expat that checks the version writes it")
     if sys.version_info >= (3, 12):
         files.append((EXPECTED_312, [c for c, _ in found_312]))
     else:

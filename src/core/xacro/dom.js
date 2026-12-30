@@ -280,6 +280,9 @@ export function parseDocument(input, file = "<string>", opts = {}) {
    * The XML declaration, from its "<?xml" on, as expat checks one: a
    * version, then an encoding or none, then standalone or none, each a
    * name, "=" and a quoted value of letters, digits, ".", "-" and "_".
+   * The version is "1." and digits, as XML writes it and as the newer
+   * releases of expat check it (2.8.5 and 2.9.0 refuse another, 2.6.0 to
+   * 2.8.1 took any value).
    * What it says changes nothing: the text is read already, and xacro,
    * which is handed its files as text as well, does not look at it either.
    */
@@ -304,7 +307,7 @@ export function parseDocument(input, file = "<string>", opts = {}) {
       return [m[1], m[2] ?? m[3]];
     };
     let a = pseudo();
-    if (a === null || a[0] !== "version") fail(wrong);
+    if (a === null || a[0] !== "version" || !/^1\.[0-9]+$/.test(a[1])) fail(wrong);
     a = pseudo();
     if (a !== null && a[0] === "encoding") {
       if (!/^[A-Za-z]/.test(a[1])) fail(wrong);

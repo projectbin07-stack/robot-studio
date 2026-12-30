@@ -133,7 +133,10 @@ test("the XML declaration: at the very start, and in the form expat takes", () =
     '<?xml version="1.0"?>',
     "<?xml version='1.0' ?>",
     '<?xml\n version = "1.0"\n?>',
+    // The version is "1." and digits; which one changes nothing.
     '<?xml version="1.1"?>',
+    '<?xml version="1.10"?>',
+    '<?xml version="1.00"?>',
     '<?xml version="1.0" encoding="UTF-8"?>',
     // What it names changes nothing: the text is read already, as xacro is handed it.
     '<?xml version="1.0" encoding="UTF-16"?>',
@@ -157,6 +160,18 @@ test("the XML declaration: at the very start, and in the form expat takes", () =
     '<?xml version="1 0"?>',
     "<?xml version=1.0?>",
     '<?xml VERSION="1.0"?>',
+    // Another version is no declaration, as XML says and as the newer releases of expat check.
+    '<?xml version="2.0"?>',
+    '<?xml version=""?>',
+    '<?xml version="1"?>',
+    '<?xml version="1."?>',
+    '<?xml version="1.0a"?>',
+    '<?xml version="1.0.0"?>',
+    '<?xml version="01.0"?>',
+    '<?xml version="10"?>',
+    '<?xml version="a_b-c.d"?>',
+    '<?xml version="1.\u0663"?>',
+    '<?xml version="2.0" encoding="UTF-8"?>',
   ])
     refused(`${bad}<a/>`, /^XML declaration not well-formed$/);
   refused('<?xml version="1.0"<a/>', /unterminated XML declaration/);
