@@ -66,6 +66,24 @@ export const PACKAGE_NAME_RE = /^[a-z][a-z0-9_]*$/;
  * @property {string[]} notes
  */
 
+/**
+ * The part of a package's name that comes from the robot's name, as REP 144
+ * asks of a package name: lower case letters and digits, single "_" between
+ * them, a letter first. At most 80 characters, so that the package's folder
+ * is a name every file system takes; "robot" where nothing is left.
+ * @param {string} name
+ * @returns {string}
+ */
+export function packageStem(name) {
+  const s = name
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "_")
+    .replace(/^[^a-z]+/, "")
+    .slice(0, 80)
+    .replace(/_+$/, "");
+  return s || "robot";
+}
+
 /** File types that are copied into a package as meshes (what ROS tools load from a URDF). */
 export const MESH_EXTENSIONS = Object.freeze([".stl", ".dae", ".obj", ".glb", ".gltf", ".ply"]);
 
@@ -128,14 +146,7 @@ const folderOf = (path) => path.replace(/\/[^/]*$/, "") || "/";
  */
 export async function buildPackage(input, opts = {}) {
   const doc = clone(input);
-  const pkg =
-    opts.packageName ??
-    `${
-      doc.name
-        .toLowerCase()
-        .replace(/[^a-z0-9_]/g, "_")
-        .replace(/^[^a-z]+/, "") || "robot"
-    }_description`;
+  const pkg = opts.packageName ?? `${packageStem(doc.name)}_description`;
   if (!PACKAGE_NAME_RE.test(pkg))
     throw new RangeError(
       `'${pkg}' is not a valid ROS package name (lower case letters, digits and _, starting with a letter)`,

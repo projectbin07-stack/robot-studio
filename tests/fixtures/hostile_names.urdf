@@ -1,0 +1,33 @@
+<?xml version="1.0"?>
+<!-- A model written to break out of the files a package is exported to: the
+     robot's name closes a Python string and calls print(), and the names of
+     its links and its joint are YAML that says something else. CI exports it
+     as a package, loads the launch file with the real ros2 launch and reads
+     the RViz configuration with a YAML parser (scripts/ros2_package_check.sh,
+     which fails if the word the name would print is printed). -->
+<robot name='r"+str(print("INJ"+"ECTED"))[:0]+"'>
+  <link name="base: [link] #1, {a: b}">
+    <visual>
+      <geometry><box size="0.3 0.2 0.1"/></geometry>
+    </visual>
+    <inertial>
+      <mass value="1"/>
+      <inertia ixx="0.01" ixy="0" ixz="0" iyy="0.01" iyz="0" izz="0.01"/>
+    </inertial>
+  </link>
+  <link name="'top' &quot;link&quot;">
+    <visual>
+      <geometry><cylinder radius="0.05" length="0.1"/></geometry>
+    </visual>
+    <inertial>
+      <mass value="0.2"/>
+      <inertia ixx="0.001" ixy="0" ixz="0" iyy="0.001" iyz="0" izz="0.001"/>
+    </inertial>
+  </link>
+  <joint name="turn: !!python/object 'x'" type="continuous">
+    <parent link="base: [link] #1, {a: b}"/>
+    <child link="'top' &quot;link&quot;"/>
+    <origin xyz="0 0 0.1" rpy="0 0 0"/>
+    <axis xyz="0 0 1"/>
+  </joint>
+</robot>

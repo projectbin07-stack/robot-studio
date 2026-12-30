@@ -12,7 +12,7 @@ import { TEMPLATES, generate } from "./core/builder/templates.js";
 import { simRobot } from "./core/sim/robot.js";
 import { WORLDS, bundledWorld, parseSimWorld } from "./core/sim/world.js";
 import { normalizeSettings, setSetting } from "./core/sim/settings.js";
-import { createSim, step, simErrors, DT } from "./core/sim/sim.js";
+import { createSim, step, simErrors, DT, MAX_SIM_SECONDS } from "./core/sim/sim.js";
 import { ROUTES, createRoute } from "./core/sim/routes.js";
 import { recordingFiles } from "./core/sim/record.js";
 import { parseRecording } from "./core/ros/recording.js";
@@ -159,7 +159,8 @@ function run(values, positionals, io) {
     throw new SimUsage("give one robot: a .urdf / .xacro file or a template id");
   const input = positionals[0];
   const seconds = Number(values.seconds);
-  if (!(seconds > 0 && seconds <= 3600)) throw new SimUsage("--seconds must be in (0, 3600]");
+  if (!(seconds > 0 && seconds <= MAX_SIM_SECONDS))
+    throw new SimUsage(`--seconds must be in (0, ${MAX_SIM_SECONDS}]`);
   const seed = Number(values.seed);
   if (!Number.isInteger(seed) || seed < 0 || seed > 2 ** 32 - 1)
     throw new SimUsage("--seed must be an integer >= 0");

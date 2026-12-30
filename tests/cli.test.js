@@ -140,6 +140,28 @@ test("the installed bin runs as a process with the same exit codes", () => {
   const cmp = spawnSync(process.execPath, [bin, "xacro", TB3], { encoding: "utf8" });
   const golden = readFileSync(join(root, "tests/corpus/golden/turtlebot3-burger.urdf"), "utf8");
   assert.equal(cmp.stdout, golden, "the CLI prints exactly what the official xacro prints");
+  // A file that cannot be written is a file error said in one line, not a stack trace.
+  const dir = mkdtempSync(join(tmpdir(), "robot-studio-cli-"));
+  try {
+    for (const argv of [
+      ["new", "mecanum", "-o", join(dir, "no", "such", "folder", "robot.urdf")],
+      ["new", "mecanum", "-f", "package", "-o", join(dir, "no", "such", "folder", "robot.zip")],
+      ["xacro", MECANUM, "-o", dir], // a folder where a file is to be written
+    ]) {
+      const r = spawnSync(process.execPath, [bin, ...argv], { encoding: "utf8" });
+      assert.equal(r.status, EXIT.usage, argv.join(" "));
+      const lines = r.stderr.trimEnd().split("\n");
+      assert.match(lines[lines.length - 1], /^robot-studio: E[A-Z]+: /, r.stderr);
+      assert.doesNotMatch(r.stderr, /^\s+at /m, "no stack trace");
+    }
+    const ok = spawnSync(process.execPath, [bin, "new", "mecanum", "-o", join(dir, "robot.urdf")], {
+      encoding: "utf8",
+    });
+    assert.equal(ok.status, EXIT.ok, ok.stderr);
+    assert.match(readFileSync(join(dir, "robot.urdf"), "utf8"), /<robot name="/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });
 
 test("new, export and templates: builder exports from the command line", async () => {

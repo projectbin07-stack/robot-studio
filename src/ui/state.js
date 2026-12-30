@@ -4,6 +4,7 @@
 // asks for the files again.
 
 import { EXAMPLES } from "../core/examples.js";
+import { dict } from "../core/dict.js";
 
 /**
  * @typedef {object} PageState
@@ -32,8 +33,8 @@ export function defaultState() {
     frames: false,
     axes: false,
     com: false,
-    q: {},
-    args: {},
+    q: dict(),
+    args: dict(),
     theme: "auto",
     sim: false,
     world: "office",

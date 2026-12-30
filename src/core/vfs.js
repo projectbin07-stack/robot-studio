@@ -15,7 +15,10 @@
 //   was loaded.
 
 import { basename, dirname, extname, join, normalize } from "./paths.js";
-import { listZip, readZipEntry } from "./zip.js";
+import { ZipError, listZip, readZipEntry } from "./zip.js";
+
+/** The most text an archive's files may hold together once inflated, bytes. */
+export const MAX_ZIP_TEXT_BYTES = 256 * 1024 * 1024;
 
 /**
  * @typedef {object} VfsEntry
@@ -45,13 +48,53 @@ export const isTextFile = (path) => {
 };
 
 /**
+ * A text without its XML comments. One pass over the text: a pattern that
+ * looks for the end of every "<!--" takes time with the square of the
+ * length when there is no end to find (8.6 s for 160 kB of "<!--").
+ * @param {string} xml
+ */
+function withoutComments(xml) {
+  let out = "";
+  let i = 0;
+  for (;;) {
+    const a = xml.indexOf("<!--", i);
+    if (a < 0) return out + xml.slice(i);
+    const b = xml.indexOf("-->", a + 4);
+    // A comment that does not end is left as it is, and so is all after it.
+    if (b < 0) return out + xml.slice(i);
+    out += xml.slice(i, a);
+    i = b + 3;
+  }
+}
+
+/**
  * Package name from package.xml text (format 1, 2 or 3).
  * @param {string} xml
  * @returns {string | null}
  */
 export function packageName(xml) {
-  const m = /<name>\s*([^<\s]+)\s*<\/name>/.exec(xml.replace(/<!--[\s\S]*?-->/g, ""));
+  const m = /<name>\s*([^<\s]+)\s*<\/name>/.exec(withoutComments(xml));
   return m ? m[1] : null;
+}
+
+/**
+ * Whether a text has a tag <robot ... name=...>: its root, for a robot
+ * description. The first 64 "<robot" are looked at, and 4096 characters of
+ * each tag, so that the time is bounded whatever the text is (one pattern
+ * over the whole text took 3.8 s for 160 kB of "<robot ").
+ * @param {string} text
+ */
+function hasNamedRobot(text) {
+  let from = 0;
+  for (let k = 0; k < 64; k++) {
+    const i = text.indexOf("<robot", from);
+    if (i < 0) return false;
+    from = i + 6;
+    const end = text.indexOf(">", from);
+    const tag = text.slice(from, Math.min(end < 0 ? text.length : end, from + 4096));
+    if (!/^\w/.test(tag) && /\bname\s*=/.test(tag)) return true;
+  }
+  return false;
 }
 
 /**
@@ -215,14 +258,19 @@ export class VirtualFs {
       if (/\.urdf\.xacro$/i.test(p)) s += 4;
       else if (/\.xacro$/i.test(p)) s += 2;
       else if (/\.urdf$/i.test(p)) s += 3;
-      if (/<robot\b[^>]*\bname\s*=/.test(t)) s += 3;
+      if (hasNamedRobot(t)) s += 3;
       if (/\/urdf\//.test(p)) s += 1;
       if (/gazebo|materials|common|ros2_control|transmission|macro/i.test(basename(p))) s -= 3;
       return s;
     };
-    return this.listFiles()
-      .filter((p) => /\.(urdf|xacro)$/i.test(p))
-      .sort((a, b) => score(b) - score(a) || (a < b ? -1 : 1));
+    const files = this.listFiles().filter((p) => /\.(urdf|xacro)$/i.test(p));
+    // Each file is looked at once, not once for every comparison of the sort.
+    const scores = new Map(files.map((p) => [p, score(p)]));
+    return files.sort(
+      (a, b) =>
+        /** @type {number} */ (scores.get(b)) - /** @type {number} */ (scores.get(a)) ||
+        (a < b ? -1 : 1),
+    );
   }
 }
 
@@ -238,6 +286,15 @@ export async function addZip(fs, bytes, mount = "/") {
   const entries = listZip(bytes).filter(
     (e) => !e.directory && !/(^|\/)(__MACOSX|\.git)\//.test(e.name),
   );
+  // The text files are inflated now and kept: what the archive says they
+  // hold is added up first, and an archive of more text than any robot
+  // description has is refused before a byte of it is inflated.
+  const text = entries.filter((e) => isTextFile(join(mount, e.name)));
+  const total = text.reduce((a, e) => a + e.size, 0);
+  if (total > MAX_ZIP_TEXT_BYTES)
+    throw new ZipError(
+      `the archive holds ${total} bytes of text files (xacro, URDF, YAML, ...), more than the ${MAX_ZIP_TEXT_BYTES} that are read`,
+    );
   for (const e of entries) {
     const path = join(mount, e.name);
     if (isTextFile(path)) fs.addText(path, new TextDecoder().decode(await readZipEntry(bytes, e)));

@@ -9,9 +9,14 @@
 import { checkRosbridgeUrl } from "../core/ros/url.js";
 import { RosbridgeClient } from "../core/ros/rosbridge.js";
 import { LiveSession } from "../core/ros/live.js";
-import { CmdVelGate, disarmOnDisconnect } from "../core/ros/deadman.js";
+import {
+  CmdVelGate,
+  MAX_ANGULAR_SPEED,
+  MAX_LINEAR_SPEED,
+  disarmOnDisconnect,
+} from "../core/ros/deadman.js";
 import { twistMsg } from "../core/ros/msgs.js";
-import { parseRecording } from "../core/ros/recording.js";
+import { MAX_FILE_BYTES, RECORDING_FILES, parseRecording } from "../core/ros/recording.js";
 import { ReplaySession } from "../core/ros/replay.js";
 import { compareRecordings, runSchedule, scheduleOf } from "../core/ros/compare.js";
 import { simRobot } from "../core/sim/robot.js";
@@ -317,6 +322,21 @@ export function initRos(host) {
     updateDrive();
   }
 
+  /**
+   * The fastest commands at a fraction of the wheel limit, in words.
+   * @param {CmdVelGate} g
+   * @param {number} fraction
+   */
+  function speeds(g, fraction) {
+    const top = g.top(fraction);
+    return (
+      `${top.linear.toFixed(2)} m/s and ${top.angular.toFixed(2)} rad/s` +
+      (top.ceiling
+        ? ` (Robot Studio's own ceiling of ${MAX_LINEAR_SPEED} m/s and ${MAX_ANGULAR_SPEED.toFixed(2)} rad/s: this model allows more)`
+        : "")
+    );
+  }
+
   function updateDrive() {
     const g = gate;
     const armed = !!g && g.state !== "disarmed";
@@ -327,7 +347,7 @@ export function initRos(host) {
       g?.state === "driving" ? "DRIVING A REAL ROBOT" : "READY TO DRIVE A REAL ROBOT",
       Object.assign(document.createElement("small"), {
         textContent: g
-          ? `/cmd_vel, at most ${Math.round(g.fraction * 100)} % of the wheel limit (${g.wheelLimit.toFixed(1)} rad/s); let go to stop`
+          ? `/cmd_vel, at most ${speeds(g, g.fraction)} (${Math.round(g.fraction * 100)} % of the wheel limit, ${g.wheelLimit.toFixed(1)} rad/s); let go to stop`
           : "",
       }),
     );
@@ -335,11 +355,13 @@ export function initRos(host) {
     $("ros-disarm").hidden = !armed;
     /** @type {HTMLButtonElement} */ ($("ros-arm")).disabled = !g || !client?.isOpen;
     host.sim.showSticks(armed);
+    const chosen = Number(/** @type {HTMLSelectElement} */ ($("ros-speed")).value);
     $("ros-drive-state").textContent = !robot
       ? "Driving needs the robot's model (its wheels and their speed limit): open it or use its robot_description."
       : !g
         ? ""
-        : `${g.state === "disarmed" ? "Not driving" : g.state === "driving" ? "Driving" : "Armed"}: ${g.reason}. Sent ${g.sent} command(s).`;
+        : `${g.state === "disarmed" ? "Not driving" : g.state === "driving" ? "Driving" : "Armed"}: ${g.reason}. Sent ${g.sent} command(s).` +
+          (armed ? "" : ` At ${Math.round(chosen * 100)} %: at most ${speeds(g, chosen)}.`);
     d.rosDrive = g ? g.state : "none";
     d.rosSent = String(g?.sent ?? 0);
   }
@@ -368,6 +390,8 @@ export function initRos(host) {
     updateDrive();
   });
   $("ros-disarm").addEventListener("click", () => gate?.disarm("stopped by the user"));
+  // The speeds that go with the chosen limit are said before driving is enabled.
+  $("ros-speed").addEventListener("change", () => updateDrive());
   host.sim.setExternalTeleop(() => !!gate && gate.state !== "disarmed");
 
   /** The teleop command at the robot's full speed; the gate scales it down. */
@@ -406,8 +430,9 @@ export function initRos(host) {
         const bytes = new Uint8Array(await f.arrayBuffer());
         for (const e of listZip(bytes)) {
           const name = e.name.split("/").pop() ?? "";
-          if (/\.(csv|jsonl|json)$/.test(name))
-            files[name] = dec.decode(await readZipEntry(bytes, e));
+          // Only a recording's own files are inflated, whatever else the archive holds.
+          if (RECORDING_FILES.includes(name))
+            files[name] = dec.decode(await readZipEntry(bytes, e, MAX_FILE_BYTES));
         }
       } else files[f.name] = await f.text();
     }
@@ -604,8 +629,16 @@ export function initRos(host) {
         e && o ? `${Math.hypot(e.x - o.x, e.y - o.y).toFixed(3)} m from odometry` : "-",
       );
       line("LiDAR mount", null, live.mountFrom);
+      const scans = live.topics[live.scanTopic];
+      if (scans && scans.skipped > 0)
+        line(
+          "scans left out of the map",
+          null,
+          `${scans.skipped} of ${scans.count}: this computer takes ${live.scanCost.toFixed(0)} ms for one`,
+        );
       line("no ground truth on a robot: no error measures", null, "");
-      d.rosScans = String(live.topics["/scan"]?.count ?? 0);
+      d.rosScans = String(scans?.count ?? 0);
+      d.rosScansSkipped = String(scans?.skipped ?? 0);
       d.rosT = f.t.toFixed(2);
     } else if (replay) {
       $("hud-time").textContent =

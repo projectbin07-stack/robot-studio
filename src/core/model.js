@@ -10,6 +10,7 @@ import { XacroError, expandXacro } from "./xacro/process.js";
 import { looksLikeXacro } from "./xacro/index.js";
 import { serializeXml, toXmlElement } from "./xacro/serialize.js";
 import { normalize } from "./paths.js";
+import { dict } from "./dict.js";
 
 /** @typedef {import("../../vendor/urdf-inspector/src/core/findings.js").Finding} Finding */
 /** @typedef {import("../../vendor/urdf-inspector/src/core/inspect.js").Report} Report */
@@ -113,7 +114,7 @@ export function loadModel(fs, entry, opts = {}) {
     report: null,
     findings: [],
     meshes: [],
-    args: {},
+    args: dict(),
     files: [path],
     error: null,
     sourceOf: () => path,

@@ -289,7 +289,7 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version: "24"
-      - name: Export packages from the three templates and from an opened model with meshes
+      - name: Export packages from the three templates, from an opened model with meshes and from a model whose names are written to run as code
         run: |
           mkdir pkgs
           B=bin/robot-studio.js
@@ -297,7 +297,8 @@ jobs:
           node $B new diff --set camera=true -f package -o pkgs/diff.zip
           node $B new arm --set dof=6 --set camera=true -f package -o pkgs/arm.zip
           node $B export examples/studio_mecanum/urdf/studio_mecanum.urdf.xacro -f package -o pkgs/studio.zip
-      - name: colcon build, check_urdf, ROS xacro, ros2 launch --show-args, robot_state_publisher
+          node $B export tests/fixtures/hostile_names.urdf -f package -o pkgs/hostile.zip
+      - name: colcon build, check_urdf, ROS xacro, ros2 launch --show-args (no name of a model runs as code), the RViz configuration through a YAML parser, robot_state_publisher
         run: docker run --rm -v "$PWD/pkgs:/pkgs:ro" -v "$PWD/scripts:/scripts:ro" ros:humble-ros-base bash /scripts/ros2_package_check.sh
 
   browser:

@@ -7,7 +7,7 @@
 // JointState wheel velocities when a recording has no wheel telemetry.
 
 import { simRobot } from "../sim/robot.js";
-import { createSim, step, DT } from "../sim/sim.js";
+import { createSim, step, DT, MAX_SIM_SECONDS } from "../sim/sim.js";
 import { bundledWorld, parseSimWorld } from "../sim/world.js";
 import { normalizeSettings, setSetting } from "../sim/settings.js";
 import { recordingFiles } from "../sim/record.js";
@@ -35,7 +35,7 @@ export function scheduleOf(rec) {
   const tr = rec.trajectory;
   /** @type {Schedule} */
   const s = { t: [], twist: [] };
-  if (!tr || !tr.columns.includes("cmd_vx")) return s;
+  if (!tr || !["cmd_vx", "cmd_vy", "cmd_wz"].every((c) => tr.columns.includes(c))) return s;
   for (let i = 0; i < tr.rows; i++) {
     const tw = { vx: tr.col.cmd_vx[i], vy: tr.col.cmd_vy[i], wz: tr.col.cmd_wz[i] };
     if (![tw.vx, tw.vy, tw.wz].every(Number.isFinite)) continue;
@@ -75,8 +75,13 @@ export function runSchedule(robot, sched, rec, opts = {}) {
   if (!r.ok) throw new Error(`cannot simulate this robot: ${r.reason}`);
   const world = opts.world ?? rec.world ?? /** @type {SimWorld} */ (bundledWorld("empty"));
   const settings = normalizeSettings({ ...(opts.settings ?? {}), seed: opts.seed ?? 1 });
-  const sim = createSim(r.robot, world, settings, { log: true });
   const end = sched.t.length ? sched.t[sched.t.length - 1] : 0;
+  // Every step is simulated and kept: the length a file gives has a limit.
+  if (!(end >= 0 && end <= MAX_SIM_SECONDS))
+    throw new Error(
+      `the recording's commands run to ${end} s: at most ${MAX_SIM_SECONDS} s are simulated`,
+    );
+  const sim = createSim(r.robot, world, settings, { log: true });
   const steps = Math.round(end / DT);
   const cursor = { i: 0 };
   for (let k = 0; k < steps; k++) step(sim, commandAt(sched, sim.t, cursor));
@@ -230,7 +235,9 @@ export function compareRecordings(a, b) {
   let wheelSamples = 0;
   const wa = a.wheelState;
   const wb = b.wheelState;
-  if (wa && wb && wa.columns.includes("velocity_fl") && wb.columns.includes("velocity_fl")) {
+  const wheelColumns = ["fl", "fr", "rl", "rr"].flatMap((w) => [`velocity_${w}`, `count_${w}`]);
+  const allWheels = (/** @type {Table} */ t) => wheelColumns.every((c) => t.columns.includes(c));
+  if (wa && wb && allWheels(wa) && allWheels(wb)) {
     wheelSamples = wa.rows;
     const ta = Array.from(wa.col.t_us, (v) => v / 1e6);
     /** @type {Table} */

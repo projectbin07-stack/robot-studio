@@ -3,10 +3,16 @@
 # Runs inside the official ros:humble-ros-base image (see the ros2-package
 # job in .github/workflows/ci.yml) with the exported zips mounted at /pkgs:
 #   colcon build, check_urdf (urdfdom's parser) on every URDF, the official
-#   ROS xacro on every exported xacro, the launch file parsed by ros2 launch,
-#   and robot_state_publisher started on each URDF.
+#   ROS xacro on every exported xacro, the launch file loaded by ros2 launch,
+#   the RViz configuration read by a YAML parser, and robot_state_publisher
+#   started on each URDF.
 # RViz and joint_state_publisher_gui are not in ros-base, so the launch file
-# is parsed, not run.
+# is loaded (its Python runs), not launched.
+#
+# One of the packages comes from tests/fixtures/hostile_names.urdf, a model
+# whose robot name closes a Python string and calls print("INJ"+"ECTED"), and
+# whose link names are YAML that says something else. A name is data: the
+# word is printed nowhere, and the fixed frame RViz is given is the link.
 set -euo pipefail
 
 apt-get update -qq
@@ -15,9 +21,31 @@ set +u
 source /opt/ros/humble/setup.bash
 set -u
 
+# The check for a name that ran as code can fail: a launch file with the name
+# written into it as code prints the word when ros2 launch loads it.
+cat > /tmp/control.launch.py << 'PY'
+from launch import LaunchDescription
+
+
+def generate_launch_description():
+    name = "r"+str(print("INJ"+"ECTED"))[:0]+""
+    return LaunchDescription([])
+PY
+ros2 launch /tmp/control.launch.py --show-args > /tmp/control.log 2>&1 || true
+if ! grep -q "INJECTED" /tmp/control.log; then
+  cat /tmp/control.log
+  echo "the control did not print its word: the check below would pass whatever a launch file does"
+  exit 1
+fi
+
 mkdir -p /ws/src
 for z in /pkgs/*.zip; do python3 -m zipfile -e "$z" /ws/src; done
 cd /ws
+if [ ! -d src/r_str_print_inj_ected_0_description ]; then
+  ls src
+  echo "the package of the model with hostile names is not among the exported ones"
+  exit 1
+fi
 colcon build --event-handlers console_cohesion+
 set +u
 source install/setup.bash
@@ -33,7 +61,32 @@ for pkg in $(ls src); do
     xacro "$x" > /tmp/expanded.urdf
     check_urdf /tmp/expanded.urdf
   done
-  ros2 launch "$pkg" display.launch.py --show-args
+  ros2 launch "$pkg" display.launch.py --show-args > /tmp/launch.log 2>&1
+  cat /tmp/launch.log
+  if grep -q "INJECTED" /tmp/launch.log; then
+    echo "a name of the model ran as code when the launch file of $pkg was loaded"
+    exit 1
+  fi
+  # RViz reads its configuration as YAML: the fixed frame is the URDF's root link, whatever its name.
+  python3 - "$share" << 'PY'
+import glob
+import sys
+import xml.etree.ElementTree as ET
+
+import yaml
+
+share = sys.argv[1]
+robot = ET.parse(sorted(glob.glob(share + "/urdf/*.urdf"))[0]).getroot()
+children = {j.find("child").get("link") for j in robot.findall("joint")}
+roots = [link.get("name") for link in robot.findall("link") if link.get("name") not in children]
+assert len(roots) == 1, roots
+for path in glob.glob(share + "/rviz/*.rviz"):
+    with open(path, encoding="utf-8") as f:
+        config = yaml.safe_load(f)
+    fixed = config["Visualization Manager"]["Global Options"]["Fixed Frame"]
+    assert fixed == roots[0], (path, fixed, roots[0])
+    print(f"{path}: the fixed frame is the root link, {fixed!r}")
+PY
   urdf=$(ls "$share"/urdf/*.urdf | head -n 1)
   # The description goes in a parameter file: rcl does not take multi-line XML in -p.
   python3 - "$urdf" > /tmp/rsp.yaml << 'PY'

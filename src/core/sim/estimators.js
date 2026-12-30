@@ -18,9 +18,11 @@
 import { applyOdometryDelta } from "../../../vendor/lidar-slam-lab/src/motion.js";
 import {
   createGrid,
-  integrateScan,
+  traceLine,
+  worldToCell,
   occupiedMask,
 } from "../../../vendor/lidar-slam-lab/src/grid.js";
+import { sensorPose } from "../../../vendor/lidar-slam-lab/src/lidar.js";
 import { likelihoodField } from "../../../vendor/lidar-slam-lab/src/distance.js";
 import { DEFAULT_MATCH, matchScan } from "../../../vendor/lidar-slam-lab/src/scanmatch.js";
 import { positionError, rasterizeWalls } from "../../../vendor/lidar-slam-lab/src/metrics.js";
@@ -99,6 +101,76 @@ export const DEFAULT_ESTIMATORS = Object.freeze({
  * @property {number} maxMcl
  */
 
+/** Most particles a filter is made with (the settings allow as many). */
+export const MAX_PARTICLES = 5000;
+
+/**
+ * The longest range a scan is taken to hold, m. No 2D LiDAR reaches as far;
+ * a scan that says more is read up to here (src/core/ros).
+ */
+export const MAX_SCAN_RANGE = 1000;
+
+/**
+ * integrateScan() of lidar-slam-lab for a scan that may hold any range, any
+ * angle and any pose: the same values in the same cells, in bounded time.
+ *
+ * lidar-slam-lab walks every cell from the sensor to the end of a ray and
+ * leaves alone the cells outside the grid. A ray far longer than the grid so
+ * changes nothing more and costs time in proportion to its length (one scan
+ * of 180 rays of 1,000 km took 24 s), and a ray whose end is no number,
+ * which a range or an angle that is none gives, is walked without end.
+ *
+ * Here a ray is walked with the same steps and no further than the grid: it
+ * moves one way along each axis, so once it is past the grid on the side it
+ * moves to, it does not come back. A ray takes at most the steps from the
+ * sensor to the far side of the grid, whatever its range. Left out are
+ *
+ * - a ray whose end is not a finite cell: no return;
+ * - a ray too short to reach the grid from where the sensor is, which
+ *   changes no cell;
+ * - a scan taken more than MAX_SCAN_RANGE from the grid, which changes no
+ *   cell with ranges within that limit, or taken from no place at all.
+ *
+ * @param {OccupancyGrid} grid
+ * @param {Pose2} pose
+ * @param {Scan} scan
+ */
+export function integrateWithinGrid(grid, pose, scan) {
+  const s = sensorPose(scan, pose);
+  const res = grid.resolution;
+  const { width, height, logOdds } = grid;
+  const { hit, miss, min, max } = grid.params;
+  const x1 = grid.originX + width * res;
+  const y1 = grid.originY + height * res;
+  // From the sensor to the grid: 0 inside it. A cell that a ray of length r
+  // passes has every point within r and two cells of the sensor.
+  const near = Math.hypot(
+    Math.max(grid.originX - s.x, 0, s.x - x1),
+    Math.max(grid.originY - s.y, 0, s.y - y1),
+  );
+  const slack = 2 * res;
+  if (!(near <= MAX_SCAN_RANGE + slack) || !Number.isFinite(s.theta)) return;
+  const [i0, j0] = worldToCell(grid, s.x, s.y);
+  for (let b = 0; b < scan.ranges.length; b++) {
+    const r = scan.ranges[b];
+    if (Number.isNaN(r) || Math.abs(r) + slack < near) continue;
+    const a = s.theta + scan.angles[b];
+    const [i1, j1] = worldToCell(grid, s.x + r * Math.cos(a), s.y + r * Math.sin(a));
+    if (!Number.isFinite(i1) || !Number.isFinite(j1)) continue;
+    const up = i0 < i1; // as traceLine() steps: towards more, or towards less
+    const right = j0 < j1;
+    traceLine(i0, j0, i1, j1, (i, j) => {
+      if ((up ? i >= width : i < 0) || (right ? j >= height : j < 0)) return false;
+      if (i >= 0 && j >= 0 && i < width && j < height) {
+        const k = j * width + i;
+        const delta = i === i1 && j === j1 ? hit : miss;
+        logOdds[k] = Math.max(min, Math.min(max, logOdds[k] + delta));
+      }
+      return true;
+    });
+  }
+}
+
 /**
  * @param {{ width: number, height: number, x0?: number, y0?: number }} area map size (m) and
  *   its lower-left corner (default 0, 0: the simulated world)
@@ -109,6 +181,9 @@ export const DEFAULT_ESTIMATORS = Object.freeze({
  * @returns {Estimators}
  */
 export function createEstimators(area, knownWalls, start, mount, settings) {
+  const n = settings.particles;
+  if (!(Number.isInteger(n) && n >= 0 && n <= MAX_PARTICLES))
+    throw new RangeError(`the number of particles must be an integer from 0 to ${MAX_PARTICLES}`);
   const margin = 2;
   const grid = createGrid(
     area.width + 2 * margin,
@@ -187,7 +262,7 @@ export function mountedScan(scan, mount) {
  * @param {Scan} scan as the LiDAR took it
  */
 export function firstScan(e, scan) {
-  integrateScan(e.grid, e.est, mountedScan(scan, e.mount));
+  integrateWithinGrid(e.grid, e.est, mountedScan(scan, e.mount));
   e.scansIntegrated++;
   e.field = null;
 }
@@ -225,7 +300,7 @@ export function updateEstimators(e, measured, raw, truth) {
     e.lastMatch = null;
     e.est = guess;
   }
-  integrateScan(e.grid, e.est, scan);
+  integrateWithinGrid(e.grid, e.est, scan);
   e.scansIntegrated++;
   e.field = null;
   record(e, truth);

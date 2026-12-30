@@ -43,8 +43,9 @@ import {
   firstScan,
   updateEstimators,
 } from "./estimators.js";
-import { ticksPerWheelRev } from "./settings.js";
+import { clampSetting, ticksPerWheelRev } from "./settings.js";
 import { depthCloud } from "./depth.js";
+import { dict } from "../dict.js";
 
 /** @typedef {import("./se2.js").Pose2} Pose2 */
 /** @typedef {import("./firmware.js").Twist} Twist */
@@ -61,6 +62,8 @@ import { depthCloud } from "./depth.js";
 
 export const CONTROL_RATE = FW_DEFAULTS.controlRateHz;
 export const DT = 1 / CONTROL_RATE;
+/** The longest run that is simulated and recorded in one go, s (the CLI's --seconds, a recording's schedule). */
+export const MAX_SIM_SECONDS = 3600;
 export const SUBSTEPS = 10;
 
 /**
@@ -99,15 +102,43 @@ export function lidarModel(sensor, s, world) {
   const g = sensor.gazebo;
   if (s.useUrdf && g && /ray|lidar/.test(g.type)) {
     source = "URDF <gazebo> tag";
-    if (g.samples !== undefined && g.samples >= 2) beams = Math.round(g.samples);
-    if (g.minAngle !== undefined && g.maxAngle !== undefined && g.maxAngle > g.minAngle) {
-      fov = Math.min(2 * Math.PI, g.maxAngle - g.minAngle);
-      center = (g.minAngle + g.maxAngle) / 2;
+    // What the model says, within what the settings allow: a model must not
+    // be able to ask for more beams or a longer range than a user can.
+    /** @type {string[]} */
+    const limited = [];
+    /** @param {string} key @param {number} v @param {string} what */
+    const within = (key, v, what) => {
+      const c = clampSetting(key, v);
+      // A count that is only rounded is not limited.
+      if (c !== v && c !== Math.round(v)) limited.push(`${what} ${c}`);
+      return c;
+    };
+    const given = (/** @type {number | undefined} */ v) => v !== undefined && Number.isFinite(v);
+    if (given(g.samples) && /** @type {number} */ (g.samples) >= 2)
+      beams = within("lidar.beams", /** @type {number} */ (g.samples), "beams");
+    if (
+      given(g.minAngle) &&
+      given(g.maxAngle) &&
+      /** @type {number} */ (g.maxAngle) > /** @type {number} */ (g.minAngle)
+    ) {
+      const [a, b] = [/** @type {number} */ (g.minAngle), /** @type {number} */ (g.maxAngle)];
+      fov = Math.min(2 * Math.PI, b - a);
+      center = (a + b) / 2;
     }
-    if (g.rangeMin !== undefined) minRange = g.rangeMin;
-    if (g.rangeMax !== undefined) maxRange = g.rangeMax;
-    if (g.rangeNoise !== undefined) noise = g.rangeNoise;
-    if (g.updateRate !== undefined && g.updateRate > 0) rate = g.updateRate;
+    if (given(g.rangeMin))
+      minRange = within("lidar.minRange", /** @type {number} */ (g.rangeMin), "minimum range");
+    if (given(g.rangeMax))
+      maxRange = within("lidar.maxRange", /** @type {number} */ (g.rangeMax), "maximum range");
+    if (given(g.rangeNoise))
+      noise = within("lidar.rangeNoise", /** @type {number} */ (g.rangeNoise), "range noise");
+    if (given(g.updateRate) && /** @type {number} */ (g.updateRate) > 0)
+      rate = within("lidar.rateHz", /** @type {number} */ (g.updateRate), "rate");
+    if (minRange >= maxRange) {
+      minRange = s.minRange;
+      maxRange = s.maxRange;
+      limited.push("range of the settings");
+    }
+    if (limited.length) source += ` (limited to what the settings allow: ${limited.join(", ")})`;
   }
   const full = fov >= 2 * Math.PI - 1e-3;
   if (full) {
@@ -589,7 +620,7 @@ export const jointVelocities = (sim) => sim.robot.wheels.map((w, i) => w.sign * 
  */
 export function jointMap(sim) {
   /** @type {Record<string, number>} */
-  const q = {};
+  const q = dict();
   const pos = jointPositions(sim);
   sim.robot.wheels.forEach((w, i) => (q[w.joint] = pos[i]));
   return q;

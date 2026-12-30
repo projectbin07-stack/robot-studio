@@ -143,6 +143,18 @@ const LIMITS = /** @type {Record<string, [number, number, boolean]>} */ ({
 });
 
 /**
+ * A number brought into the range that a setting allows (and rounded, for a
+ * setting that is an integer): for a value that a model gives in place of a
+ * setting, which must not be able to ask for more than a user can.
+ * @param {string} key a numeric setting, e.g. "lidar.beams"
+ * @param {number} v a finite number
+ */
+export function clampSetting(key, v) {
+  const [lo, hi, integer] = LIMITS[key];
+  return Math.min(hi, Math.max(lo, integer ? Math.round(v) : v));
+}
+
+/**
  * Settings with every field present and in range: missing fields take the
  * defaults, out-of-range numbers throw with the field's name.
  * @param {unknown} given partial settings (e.g. from a document or JSON)

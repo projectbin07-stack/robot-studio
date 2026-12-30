@@ -24,7 +24,7 @@ import {
   generate,
   validateParams,
 } from "../core/builder/templates.js";
-import { PACKAGE_NAME_RE, exportXacro, packageZip } from "../core/builder/export.js";
+import { PACKAGE_NAME_RE, exportXacro, packageStem, packageZip } from "../core/builder/export.js";
 import { mecanumConfig } from "../core/builder/drive.js";
 import { AUTOSAVE_KEY, decodeAutosave, encodeAutosave } from "../core/builder/storage.js";
 import { addChild, addSensor, collisionFromVisual } from "../core/builder/actions.js";
@@ -34,6 +34,7 @@ import { renderProperties, renderTemplateForm } from "./builder.js";
 import { initSim } from "./simui.js";
 import { initRos } from "./rosui.js";
 import { deepEqual } from "../core/builder/document.js";
+import { dict } from "../core/dict.js";
 
 /** @typedef {import("../core/model.js").LoadedModel} LoadedModel */
 /** @typedef {import("../core/vfs.js").VirtualFs} VirtualFs */
@@ -130,8 +131,8 @@ for (const ex of EXAMPLES) exampleSel.append(h("option", { value: ex.id }, [ex.t
 exampleSel.addEventListener("change", () => {
   if (!exampleSel.value) return;
   state.source = exampleSel.value;
-  state.q = {};
-  state.args = {};
+  state.q = dict();
+  state.args = dict();
   state.selected = null;
   void openExample(exampleSel.value);
 });
@@ -145,8 +146,8 @@ function openFiles(newFs, label) {
   }
   fs = newFs;
   state.source = "files";
-  state.q = {};
-  state.args = {};
+  state.q = dict();
+  state.args = dict();
   state.selected = null;
   exampleSel.value = "";
   $("example-note").textContent = "";
@@ -161,7 +162,7 @@ function openFiles(newFs, label) {
 $("entry").addEventListener("change", () => {
   entry = /** @type {HTMLSelectElement} */ ($("entry")).value;
   sourceLabel = `files (${entry.split("/").pop()})`;
-  state.q = {};
+  state.q = dict();
   state.selected = null;
   openModel();
 });
@@ -204,7 +205,7 @@ window.addEventListener("drop", async (e) => {
 $("args").addEventListener("submit", (e) => {
   e.preventDefault();
   /** @type {Record<string, string>} */
-  const args = {};
+  const args = dict();
   for (const input of /** @type {NodeListOf<HTMLInputElement>} */ (
     $("args-fields").querySelectorAll("input")
   )) {
@@ -212,7 +213,7 @@ $("args").addEventListener("submit", (e) => {
     if (input.value !== input.dataset.default) args[name] = input.value;
   }
   state.args = args;
-  state.q = {};
+  state.q = dict();
   openModel();
 });
 
@@ -526,7 +527,7 @@ function renderJoints(m) {
   });
   const reset = h("button", { type: "button" }, ["Reset all to 0"]);
   reset.addEventListener("click", () => {
-    state.q = {};
+    state.q = dict();
     for (const r of rows) {
       r.input.value = "0";
       r.out.textContent = `0.000 ${r.s.unit}`;
@@ -866,8 +867,8 @@ function startEditing(doc, meshFs, message) {
   editor = new Editor(doc, meshFs);
   editMeshFs = meshFs;
   state.source = "builder";
-  state.q = {};
-  state.args = {};
+  state.q = dict();
+  state.args = dict();
   exampleSel.value = "";
   $("example-note").textContent = "";
   $("attribution").textContent = "";
@@ -1041,13 +1042,7 @@ function updateEditUi() {
     ? "Parametrised xacro (template parameters as properties and arguments)"
     : "Not parametrised: the robot is not exactly a template's output";
   const pkg = /** @type {HTMLInputElement} */ ($("package-name"));
-  if (!packageNameEdited)
-    pkg.value = `${
-      ed.doc.name
-        .toLowerCase()
-        .replace(/[^a-z0-9_]/g, "_")
-        .replace(/^[^a-z]+/, "") || "robot"
-    }_description`;
+  if (!packageNameEdited) pkg.value = `${packageStem(ed.doc.name)}_description`;
   if (ed.doc.template && templateSel.value !== ed.doc.template.id)
     templateSel.value = ed.doc.template.id;
   renderTemplateUi();

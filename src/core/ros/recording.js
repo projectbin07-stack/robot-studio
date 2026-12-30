@@ -6,13 +6,32 @@
 // parsed with Number() and checked, nothing is evaluated.
 
 import { parseSimWorld } from "../sim/world.js";
+import { MAX_SCAN_RANGE } from "../sim/estimators.js";
 
 /** @typedef {import("../sim/world.js").SimWorld} SimWorld */
+
+/** The text files of a recording: the only ones read from a directory or an archive. */
+export const RECORDING_FILES = Object.freeze([
+  "summary.json",
+  "world.json",
+  "trajectory.csv",
+  "scans.jsonl",
+  "imu.csv",
+  "wheel_state.csv",
+  "odometry.csv",
+  "joint_states.csv",
+]);
 
 /** Largest recording file read (bytes of text). */
 export const MAX_FILE_BYTES = 256 * 1024 * 1024;
 /** Most beams accepted in one scan. */
 export const MAX_BEAMS = 100000;
+/** A time of a recording is from 0 to this many seconds (317 years): what a bag's clock can hold. */
+export const MAX_TIME_S = 1e10;
+/** Longest name of a column, a frame or a joint: every message written from a row repeats it. */
+export const MAX_NAME = 256;
+/** Largest angle_min and angle_increment of a scan, rad, either sign: every beam's angle is then a number. */
+export const MAX_SCAN_ANGLE = 1000;
 
 /**
  * @typedef {object} Table
@@ -77,20 +96,34 @@ function cellNumber(cell, where) {
  * @param {string | Uint8Array} data
  * @param {string} name file name for errors
  * @param {string[]} [required] columns that must be present
+ * @param {{ time?: string, scale?: number }} [opts] time: a column whose
+ *   every value must be a time (finite, from 0 to MAX_TIME_S seconds once
+ *   divided by scale): what reads a recording orders and steps by it
  * @returns {Table}
  */
-export function parseCsv(data, name, required = []) {
-  const lines = text(data).split(/\r?\n/);
+export function parseCsv(data, name, required = [], opts = {}) {
+  const all = text(data);
+  const lines = all.split(/\r?\n/);
   while (lines.length && lines[lines.length - 1] === "") lines.pop();
   if (lines.length === 0) throw new RecordingError(`${name}: empty`);
   const columns = lines[0].split(",").map((c) => c.trim());
   if (new Set(columns).size !== columns.length)
     throw new RecordingError(`${name}: repeated column names`);
+  if (columns.some((c) => c.length > MAX_NAME))
+    throw new RecordingError(`${name}: a column name longer than ${MAX_NAME} characters`);
   for (const r of required)
     if (!columns.includes(r)) throw new RecordingError(`${name}: no column ${r}`);
   const rows = lines.length - 1;
+  // A line of n columns holds n - 1 commas: a file too short for its header
+  // is refused before a column is made for it, which a header of 100,000
+  // names over 100,000 empty lines would otherwise have 80 GB set aside for.
+  if (rows * (columns.length - 1) > all.length)
+    throw new RecordingError(
+      `${name}: ${columns.length} columns in the header, and lines too short to hold them`,
+    );
+  // No prototype: a column may have any name, "constructor" as well.
   /** @type {Record<string, Float64Array>} */
-  const col = {};
+  const col = Object.create(null);
   for (const c of columns) col[c] = new Float64Array(rows);
   for (let i = 0; i < rows; i++) {
     const cells = lines[i + 1].split(",");
@@ -100,6 +133,15 @@ export function parseCsv(data, name, required = []) {
       );
     for (let k = 0; k < columns.length; k++)
       col[columns[k]][i] = cellNumber(cells[k], `${name} line ${i + 2}`);
+  }
+  if (opts.time !== undefined && columns.includes(opts.time)) {
+    const t = col[opts.time];
+    const scale = opts.scale ?? 1;
+    for (let i = 0; i < rows; i++)
+      if (!(t[i] >= 0 && t[i] / scale <= MAX_TIME_S))
+        throw new RecordingError(
+          `${name} line ${i + 2}: ${opts.time} is not a time (a number from 0 to ${MAX_TIME_S * scale})`,
+        );
   }
   return { columns, col, rows };
 }
@@ -112,6 +154,17 @@ function finite(v, what) {
   if (typeof v !== "number" || !Number.isFinite(v))
     throw new RecordingError(`scans.jsonl header: ${what} must be a number`);
   return v;
+}
+
+/**
+ * @param {unknown} v
+ * @param {string} what
+ */
+function angle(v, what) {
+  const a = finite(v, what);
+  if (Math.abs(a) > MAX_SCAN_ANGLE)
+    throw new RecordingError(`scans.jsonl header: ${what} beyond ${MAX_SCAN_ANGLE} rad`);
+  return a;
 }
 
 /**
@@ -132,13 +185,16 @@ export function parseScans(data) {
   }
   if (!head || typeof head !== "object") throw new RecordingError("scans.jsonl: no header");
   const m = head.mount;
+  if (typeof head.frame_id === "string" && head.frame_id.length > MAX_NAME)
+    throw new RecordingError(`scans.jsonl header: frame_id longer than ${MAX_NAME} characters`);
   /** @type {ScanHeader} */
   const header = {
     frame_id: typeof head.frame_id === "string" ? head.frame_id : "laser",
-    angle_min: finite(head.angle_min, "angle_min"),
-    angle_increment: finite(head.angle_increment, "angle_increment"),
+    angle_min: angle(head.angle_min, "angle_min"),
+    angle_increment: angle(head.angle_increment, "angle_increment"),
     range_min: finite(head.range_min, "range_min"),
-    range_max: finite(head.range_max, "range_max"),
+    // A range beyond the limit is no return, as for a scan from a robot (msgs.js).
+    range_max: Math.min(finite(head.range_max, "range_max"), MAX_SCAN_RANGE),
     scan_time: finite(head.scan_time ?? 0, "scan_time"),
     mount:
       m && typeof m === "object"
@@ -162,6 +218,8 @@ export function parseScans(data) {
     }
     if (!o || typeof o.t !== "number" || !Array.isArray(o.ranges))
       throw new RecordingError(`scans.jsonl line ${i + 1}: needs "t" and "ranges"`);
+    if (!(o.t >= 0 && o.t <= MAX_TIME_S))
+      throw new RecordingError(`scans.jsonl line ${i + 1}: "t" is not a time`);
     if (o.ranges.length > MAX_BEAMS)
       throw new RecordingError(`scans.jsonl line ${i + 1}: more than ${MAX_BEAMS} beams`);
     const ranges = new Float64Array(o.ranges.length);
@@ -189,7 +247,7 @@ export function parseScans(data) {
  */
 export function parseRecording(files) {
   /** @type {Record<string, string | Uint8Array>} */
-  const f = {};
+  const f = Object.create(null);
   for (const [k, v] of Object.entries(files)) f[k.split("/").pop() ?? k] = v;
   /** @type {string[]} */
   const notes = [];
@@ -214,16 +272,18 @@ export function parseRecording(files) {
   }
   /**
    * @param {string} name
-   * @param {string[]} req
+   * @param {string[]} req the first one is the time
+   * @param {number} [scale] units of the time in a second
    */
-  const table = (name, req) => (f[name] === undefined ? null : parseCsv(f[name], name, req));
+  const table = (name, req, scale = 1) =>
+    f[name] === undefined ? null : parseCsv(f[name], name, req, { time: req[0], scale });
   const rec = {
     summary,
     world,
     trajectory: table("trajectory.csv", ["t", "odom_x", "odom_y", "odom_theta"]),
     scans: f["scans.jsonl"] === undefined ? null : parseScans(f["scans.jsonl"]),
     imu: table("imu.csv", ["t", "ax", "ay", "az", "gx", "gy", "gz"]),
-    wheelState: table("wheel_state.csv", ["t_us"]),
+    wheelState: table("wheel_state.csv", ["t_us"], 1e6),
     odometry: table("odometry.csv", ["t_s", "x", "y", "theta", "vx", "vy", "wz"]),
     jointStates: table("joint_states.csv", ["t"]),
     simulated: isSimulated(summary),

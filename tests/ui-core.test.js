@@ -45,8 +45,10 @@ test("URL state round-trips and rejects junk", () => {
     qs,
     "s=rrbot&sel=j%3Ajoint1&g=both&fr=1&ja=1&com=1&q=joint1%3A0.25%2Cjoint2%3A-0.5&a=prefix%3Aarm_&theme=dark",
   );
+  /** State with its two dictionaries as plain objects, to compare. @param {ReturnType<typeof defaultState>} s */
+  const plain = (s) => ({ ...s, q: { ...s.q }, args: { ...s.args } });
   const back = decodeState(`?${qs}`);
-  assert.deepEqual(back, { ...st, q: { joint1: 0.25, joint2: -0.5 } });
+  assert.deepEqual(plain(back), { ...st, q: { joint1: 0.25, joint2: -0.5 } });
   const files = defaultState();
   files.source = "files";
   files.q = { a: 1 };
@@ -61,8 +63,30 @@ test("URL state round-trips and rejects junk", () => {
   const junk = decodeState(
     "s=evil&sel=x:y&g=wire&q=a:NaN,:1,b:1e9,ok:2&a=bad name:1,x:<script>,y:fine&theme=pink&fr=2",
   );
-  assert.deepEqual(junk, { ...defaultState(), q: { ok: 2 }, args: { y: "fine" } });
+  assert.deepEqual(plain(junk), { ...plain(defaultState()), q: { ok: 2 }, args: { y: "fine" } });
   assert.equal(decodeState("sel=l:base_link").selected?.kind, "link");
+  // A joint or an argument may be called what every object has: in a link it is a name
+  // like any other, it is not read where it was never set, and it comes back as it went.
+  const odd = decodeState(
+    "s=rrbot&q=__proto__:0.5,constructor:0.25,toString:-1&a=__proto__:x,valueOf:y",
+  );
+  assert.deepEqual(Object.keys(odd.q), ["__proto__", "constructor", "toString"]);
+  assert.deepEqual(Object.values(odd.q), [0.5, 0.25, -1]);
+  assert.deepEqual(Object.entries(odd.args), [
+    ["__proto__", "x"],
+    ["valueOf", "y"],
+  ]);
+  assert.equal(/** @type {any} */ ({}).x, undefined);
+  assert.equal(Object.getPrototypeOf(odd.q), null);
+  const fresh = defaultState();
+  for (const name of ["constructor", "toString", "valueOf", "hasOwnProperty", "__proto__"]) {
+    assert.equal(fresh.q[name], undefined, name);
+    assert.equal(fresh.args[name], undefined, name);
+  }
+  assert.equal(
+    encodeState(odd),
+    "s=rrbot&q=__proto__%3A0.5%2Cconstructor%3A0.25%2CtoString%3A-1&a=__proto__%3Ax%2CvalueOf%3Ay",
+  );
 });
 
 test("draw list, colours, poses and sliders for the mecanum example", async () => {
