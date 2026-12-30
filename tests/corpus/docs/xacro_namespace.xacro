@@ -1,0 +1,16 @@
+<?xml version="1.0"?>
+<!-- Documentation section "Available functions and symbols": the functions
+     of the xacro namespace. The message functions print and give an empty
+     string. -->
+<robot name="docs_xacro_namespace" xmlns:xacro="http://www.ros.org/wiki/xacro">
+  <xacro:property name="settings" value="${xacro.dotify(dict(radius=0.2, tyre=dict(width=0.05)))}"/>
+  <dotify member="${settings.radius}" key="${settings['radius']}" nested="${settings.tyre.width}"/>
+
+  <messages message="[${xacro.message('a note', 1, 2.5)}]" warning="[${xacro.warning('take care')}]"
+            error="[${xacro.error('this is wrong')}]" quiet="[${xacro.warning('no location', print_location=False)}]"
+            located="[${xacro.message('with location', print_location=True)}]"
+            print_location="[${xacro.print_location()}]"/>
+
+  <files relative="${xacro.abs_filename('meshes/base.stl')}" absolute="${xacro.abs_filename('/opt/meshes/base.stl')}"/>
+  <tokens value="${xacro.tokenize('a, b;c  d')}" kept="${xacro.tokenize('1,,2', ',', False)}"/>
+</robot>

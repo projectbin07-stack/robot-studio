@@ -1,0 +1,8 @@
+<?xml version="1.0"?>
+<!-- "Evaluation order": without lazy_eval="false" a property cannot be
+     redefined from its own value. -->
+<robot name="docs_lazy_self_reference" xmlns:xacro="http://www.ros.org/wiki/xacro">
+  <xacro:property name="text" value="Some MIXED Case"/>
+  <xacro:property name="text" value="${text.lower()}"/>
+  <uses text="${text}"/>
+</robot>

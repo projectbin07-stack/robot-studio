@@ -1,0 +1,10 @@
+<?xml version="1.0"?>
+<robot xmlns:xacro="http://www.ros.org/wiki/xacro">
+  <xacro:property name="size" value="0.4"/>
+  <xacro:property name="first_only" value="from the first file"/>
+  <xacro:macro name="part" params="name">
+    <part name="${name}" size="${size}" source="parts/other.xacro"/>
+  </xacro:macro>
+  <!-- relative to this file, not to the one that includes it -->
+  <xacro:include filename="nested/deeper.xacro"/>
+</robot>

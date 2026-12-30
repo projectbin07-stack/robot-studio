@@ -1,0 +1,25 @@
+<?xml version="1.0"?>
+<!-- Documentation section "Available functions and symbols": python.set and
+     python.frozenset, used so that the order of a set's items does not
+     reach the output. -->
+<robot name="docs_sets" xmlns:xacro="http://www.ros.org/wiki/xacro">
+  <xacro:property name="names" value="${['wheel', 'arm', 'wheel', 'lidar', 'arm']}"/>
+  <xacro:property name="allowed" value="${python.set(['arm', 'lidar', 'camera'])}"/>
+
+  <set unique="${python.len(python.set(names))}" has_duplicates="${python.len(python.set(names)) != python.len(names)}"
+       sorted="${python.sorted(python.set(names))}" member="${'arm' in allowed} ${'wheel' in allowed}"
+       not_member="${'wheel' not in allowed}" empty="${python.bool(python.set())} ${python.len(python.set())}"/>
+  <operations union="${python.sorted(python.set(names) | allowed)}" both="${python.sorted(python.set(names) &amp; allowed)}"
+              only_names="${python.sorted(python.set(names) - allowed)}" either="${python.sorted(python.set(names) ^ allowed)}"
+              equal="${python.set([1, 2]) == python.set([2, 1, 1])}" subset="${python.set([1]) &lt;= python.set([1, 2])}"
+              proper="${python.set([1, 2]) &lt; python.set([1, 2])}" superset="${allowed >= python.set(['arm'])}"/>
+  <methods union="${python.sorted(allowed.union(['base']))}" intersection="${python.sorted(allowed.intersection(names))}"
+           difference="${python.sorted(allowed.difference(names))}" issubset="${python.set(['arm']).issubset(allowed)}"
+           issuperset="${allowed.issuperset(['arm', 'lidar'])}" isdisjoint="${allowed.isdisjoint(['base'])}"
+           symmetric="${python.sorted(allowed.symmetric_difference(['arm', 'base']))}"/>
+  <frozen member="${2 in python.frozenset([1, 2])}" size="${python.len(python.frozenset('hello'))}"
+          as_key="${python.dict([(python.frozenset([1, 2]), 'pair')])[python.frozenset([2, 1])]}"
+          equal_to_set="${python.frozenset([1]) == python.set([1])}" type="${python.type(python.frozenset())} ${python.type(python.set())}"/>
+  <numbers min="${python.min(python.set([3, 1, 2]))}" max="${python.max(python.set([3, 1, 2]))}"
+           sum="${python.sum(python.set([3, 1, 2, 3]))}" all="${python.all(python.set([1, 2]))}" any="${python.any(python.set([0]))}"/>
+</robot>

@@ -1,0 +1,9 @@
+<?xml version="1.0"?>
+<!-- "Default parameter values": the caret needs a property of that name
+     outside the macro when no fallback is given. -->
+<robot name="docs_caret_without_outer" xmlns:xacro="http://www.ros.org/wiki/xacro">
+  <xacro:macro name="needs_outer" params="nowhere:=^">
+    <uses value="${nowhere}"/>
+  </xacro:macro>
+  <xacro:needs_outer/>
+</robot>

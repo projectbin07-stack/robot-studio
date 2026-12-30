@@ -1,0 +1,31 @@
+<?xml version="1.0"?>
+<!-- Documentation section "Macros": plain parameters, a block kept whole (*)
+     and blocks of which only the content is kept (**), matched by position
+     and inserted in any order, more than once. -->
+<robot name="docs_macros" xmlns:xacro="http://www.ros.org/wiki/xacro">
+  <xacro:property name="prop" value="outer value"/>
+  <xacro:macro name="wrapped" params="name *whole **content_a **content_b">
+    <xacro:property name="prop" value="inner value"/>
+    <wrap name="${name}" prop="${prop}">
+      <xacro:insert_block name="content_b"/>
+      <xacro:insert_block name="whole"/>
+      <xacro:insert_block name="content_a"/>
+      <xacro:insert_block name="content_b"/>
+    </wrap>
+  </xacro:macro>
+
+  <xacro:wrapped name="some name">
+    <first kept="yes"><leaf n="1"/></first>
+    <second dropped="yes"><leaf n="2"/></second>
+    <third dropped="yes"><leaf n="3a"/><leaf n="3b"/></third>
+  </xacro:wrapped>
+  <out prop="${prop}"/>
+
+  <!-- parameters are properties of the macro only -->
+  <xacro:macro name="cylinder_link" params="name radius length">
+    <link name="${name}">
+      <visual><geometry><cylinder radius="${radius}" length="${length}"/></geometry></visual>
+    </link>
+  </xacro:macro>
+  <xacro:cylinder_link name="wheel" radius="0.05" length="${0.02 * 2}"/>
+</robot>

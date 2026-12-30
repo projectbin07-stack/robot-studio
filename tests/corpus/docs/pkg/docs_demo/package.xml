@@ -1,0 +1,8 @@
+<?xml version="1.0"?>
+<package format="3">
+  <name>docs_demo</name>
+  <version>0.0.0</version>
+  <description>A package for the corpus cases that follow the xacro documentation.</description>
+  <maintainer email="none@example.invalid">Robot Studio</maintainer>
+  <license>MIT</license>
+</package>

@@ -9,7 +9,10 @@ of every value, to tests/fixtures/yaml/expected.json. tests/yaml.test.js
 compares the reader with that file.
 
 A case starts with a line "#### name"; a name starting with "error:" is one
-PyYAML must reject. Tags such as !degrees are given the value
+PyYAML must reject. Cases whose every character matters (tabs, carriage
+returns, a file without a last line break, characters that a text file
+does not keep) are in tests/fixtures/yaml/exact.json instead, as pairs of
+a name and the text. Tags such as !degrees are given the value
 "<tag> <text>", which the test does as well, so the cases do not depend on
 xacro's units.
 
@@ -28,6 +31,7 @@ import yaml
 
 ROOT = Path(__file__).resolve().parent.parent
 CASES = ROOT / "tests" / "fixtures" / "yaml" / "cases.txt"
+EXACT = ROOT / "tests" / "fixtures" / "yaml" / "exact.json"
 EXPECTED = ROOT / "tests" / "fixtures" / "yaml" / "expected.json"
 TAGS = ("!degrees", "!radians", "!meters", "!millimeters", "!foot", "!inches")
 
@@ -79,6 +83,7 @@ def cases() -> list[tuple[str, str]]:
             lines.append(line)
     if name is not None:
         out.append((name, "\n".join(lines).rstrip("\n") + "\n"))
+    out.extend((name, text) for name, text in json.loads(EXACT.read_text(encoding="utf-8")))
     return out
 
 

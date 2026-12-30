@@ -1,0 +1,8 @@
+<?xml version="1.0" ?>
+<!-- Documentation section "Including files", load_yaml(): parameters kept
+     in a YAML file, whose content is a dictionary, a list or one value. -->
+<robot name="docs_load_yaml">
+  <dictionary by_key="demo_arm" diameter="0.1" enabled="True" first_joint="shoulder" joints="2" limits="[1.5, 2.5]" mixed="0.02" name="demo_arm" offsets="[0.1, -0.1, 0.0]" radius="0.05" second_offset="-0.1"/>
+  <list last="thirty" length="3" value="[10, 20, 'thirty']"/>
+  <scalar doubled="0.25" value="0.125"/>
+</robot>

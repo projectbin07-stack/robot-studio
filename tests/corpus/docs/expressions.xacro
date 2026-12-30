@@ -1,0 +1,26 @@
+<?xml version="1.0"?>
+<!-- Documentation section "Expression evaluation": Python expressions in
+     ${...}, the names of the math module, and what cannot be written. -->
+<robot name="docs_expressions" xmlns:xacro="http://www.ros.org/wiki/xacro">
+  <xacro:property name="param_name" value="base_link"/>
+  <xacro:property name="angle" value="0.4"/>
+  <xacro:property name="radius" value="2.5"/>
+
+  <plain value="${param_name}" in_text="frame ${param_name} of 1"/>
+  <arithmetic value="${(angle/pi * radius)**2 + 1e-8}"/>
+  <comprehension value="${[x**2 for x in range(10)]}"/>
+  <angles radians="${radians(90)}" degrees="${degrees(pi)}" one="${sin(angle)**2 + cos(angle)**2}"/>
+
+  <!-- an expression ends at the first closing brace, so a dict is built with dict() -->
+  <dictionary value="${dict(a=1, b=2)}" member="${dict(a=1, b=2)['b']}"/>
+
+  <!-- the math module, directly and under its own name -->
+  <math pi="${pi}" sin="${sin(pi / 6)}" exp="${exp(1)}" fabs="${fabs(-2)}" e="${e}"
+        qualified="${math.sqrt(16)} ${math.pi == pi} ${math.floor(2.7)} ${math.atan2(1, 1)}"/>
+
+  <!-- the names that need no prefix -->
+  <direct list="${list('abc')}" dict="${dict([('k', 1)])}" map="${list(map(str, [1, 2]))}" len="${len('four')}"
+          str="${str(1.50)}" float="${float('2')}" int="${int('7') + int(3.9)}" bool="${bool(0)} ${bool('x')}"
+          truth="${True and not False}" min="${min(3, 1, 2)}" max="${max([3, 1, 2])}"
+          round="${round(2.5)} ${round(3.5)} ${round(1.2345, 2)}"/>
+</robot>

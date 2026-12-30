@@ -23,6 +23,12 @@
  *   application tag such as `!degrees`; without it such a tag is an error
  */
 
+/** Mappings and sequences inside one another; a value this deep has no use, and deeper would overflow the stack. */
+const MAX_DEPTH = 200;
+
+/** Python's limit for the digits of an int read from decimal text (3.11 and later). */
+const MAX_INT_DIGITS = 4300;
+
 export class YamlError extends Error {
   /** @param {string} message @param {number} line 1-based */
   constructor(message, line) {
@@ -137,17 +143,55 @@ function fold(lines) {
   return out;
 }
 
+// What PyYAML's reader refuses anywhere in a document: control characters
+// and the code points that are no character, half a surrogate pair among
+// them ("special characters are not allowed").
+const UNACCEPTABLE = /[^\x09\x0A\x0D\x20-\x7E\x85\xA0-\uD7FF\uE000-\uFFFD\u{10000}-\u{10FFFF}]/u;
+// Line breaks to YAML that are not line breaks to most that write a file.
+const RARE_BREAK = /[\x85\u2028\u2029]/;
+
+/** The line of a position, counted from 1. @param {string} text @param {number} index */
+const lineAt = (text, index) => text.slice(0, index).split(/\r\n?|\n/).length;
+
 class Reader {
   /** @param {string} text @param {YamlOptions} opts */
   constructor(text, opts) {
-    this.lines = text.replace(/^\uFEFF/, "").split(/\r?\n/);
+    const bad = UNACCEPTABLE.exec(text);
+    if (bad) {
+      const code = /** @type {number} */ (bad[0].codePointAt(0));
+      throw new YamlError(
+        `unacceptable character #x${code.toString(16).padStart(4, "0")}: special characters are not allowed`,
+        lineAt(text, bad.index),
+      );
+    }
+    const rare = RARE_BREAK.exec(text);
+    if (rare)
+      throw new YamlError(
+        `the line break U+${rare[0].charCodeAt(0).toString(16).toUpperCase().padStart(4, "0")} is not supported: end the line with a line feed`,
+        lineAt(text, rare.index),
+      );
+    // A carriage return alone ends a line too.
+    this.lines = text.replace(/^\uFEFF/, "").split(/\r\n?|\n/);
     // The line break that ends the last line does not start another one.
-    if (this.lines.length > 1 && this.lines[this.lines.length - 1] === "") this.lines.pop();
+    /** whether the last line ends without a line break, which a block scalar keeps count of */
+    this.open = true;
+    if (this.lines.length > 1 && this.lines[this.lines.length - 1] === "") {
+      this.lines.pop();
+      this.open = false;
+    }
     this.i = 0;
     this.opts = opts;
     this.started = false;
     /** @type {Map<string, YamlValue>} */
     this.anchors = new Map();
+    /** mappings and sequences inside one another at the moment */
+    this.depth = 0;
+  }
+
+  /** One level deeper into the document; the functions here call themselves for each. */
+  deeper() {
+    if (++this.depth > MAX_DEPTH)
+      this.fail(`mappings and sequences are nested more than ${MAX_DEPTH} levels deep`);
   }
 
   /**
@@ -230,7 +274,12 @@ class Reader {
           const hex = s.slice(j + 1, j + 1 + digits);
           if (!new RegExp(`^[0-9a-fA-F]{${digits}}$`).test(hex))
             this.fail(`\\${e} needs ${digits} hexadecimal digits`);
-          out += String.fromCodePoint(parseInt(hex, 16));
+          const code = parseInt(hex, 16);
+          if (code > 0x10ffff) this.fail(`\\${e}${hex} is beyond the last character, U+10FFFF`);
+          // Two of them side by side would be one character here, and two to PyYAML.
+          if (code >= 0xd800 && code <= 0xdfff)
+            this.fail(`\\${e}${hex} is half of a character (a surrogate), which is not supported`);
+          out += String.fromCodePoint(code);
           j += digits;
         } else if (e in ESCAPES) out += ESCAPES[e];
         else this.fail(`unknown escape \\${e} in a double-quoted scalar`);
@@ -279,10 +328,10 @@ class Reader {
    */
   scalar(text, plain, tag, line) {
     // PyYAML resolves a scalar tagged with a bare "!" like an untagged one.
-    if (tag === null || tag === "!") return plain ? resolveScalar(text) : text;
+    if (tag === null || tag === "!") return plain ? this.resolve(text, line) : text;
     if (tag === "!!str") return text;
     if (tag === "!!int" || tag === "!!float" || tag === "!!bool" || tag === "!!null") {
-      const v = resolveScalar(text);
+      const v = this.resolve(text, line);
       const want = { "!!int": "bigint", "!!float": "number", "!!bool": "boolean", "!!null": "" }[
         tag
       ];
@@ -294,6 +343,25 @@ class Reader {
     if (tag.startsWith("!!")) this.fail(`the tag ${tag} is not supported`, line);
     if (!this.opts.tag) this.fail(`unknown tag ${tag}`, line);
     return this.opts.tag(tag, text);
+  }
+
+  /**
+   * resolveScalar(), but a decimal int with more digits than Python's int()
+   * reads is an error here as it is there.
+   * @param {string} text
+   * @param {number} line
+   */
+  resolve(text, line) {
+    if (
+      text.length > MAX_INT_DIGITS &&
+      /^[-+]?[1-9][0-9_]*$/.test(text) &&
+      text.replace(/[-+_]/g, "").length > MAX_INT_DIGITS
+    )
+      this.fail(
+        `an integer of more than ${MAX_INT_DIGITS} digits, which Python does not read`,
+        line,
+      );
+    return resolveScalar(text);
   }
 
   /**
@@ -349,6 +417,19 @@ class Reader {
    * @returns {YamlValue}
    */
   block(indent, body, parent) {
+    this.deeper();
+    const v = this.node(indent, body, parent);
+    this.depth--;
+    return v;
+  }
+
+  /**
+   * @param {number} indent
+   * @param {string} body
+   * @param {number} parent
+   * @returns {YamlValue}
+   */
+  node(indent, body, parent) {
     if (isDash(body)) return this.seq(indent);
     if (this.splitKey(body)) return this.map(indent);
     this.i++;
@@ -499,29 +580,37 @@ class Reader {
     let indent = digit === undefined ? -1 : Math.max(parent, 0) + Number(digit);
     /** @type {string[]} */
     const lines = [];
+    // The longest line of spaces before the first line of text: PyYAML takes
+    // it into the indentation that it finds.
+    let leading = 0;
     for (; this.i < this.lines.length; this.i++) {
       const raw = this.lines[this.i];
-      if (raw.trim() === "") {
-        lines.push(indent >= 0 && raw.length > indent ? raw.slice(indent) : "");
+      // Indentation is made of spaces: a tab after it belongs to the text.
+      const own = /** @type {RegExpExecArray} */ (/^ */.exec(raw))[0].length;
+      // An empty line: nothing, or spaces no further than the indentation.
+      // Spaces beyond it are text, as is a tab.
+      if (own === raw.length && (indent < 0 || own <= indent)) {
+        if (indent < 0) leading = Math.max(leading, own);
+        lines.push("");
         continue;
       }
-      const own = raw.length - raw.trimStart().length;
-      if (indent < 0) {
-        if (own <= parent) break;
-        indent = own;
-      }
+      if (indent < 0) indent = Math.max(parent + 1, 1, leading, own);
       if (own < indent) break;
       lines.push(raw.slice(indent));
     }
     let trailing = 0;
-    while (lines.length > 0 && lines[lines.length - 1].trim() === "") {
+    while (lines.length > 0 && lines[lines.length - 1] === "") {
       lines.pop();
       trailing++;
     }
+    // The line breaks after the text: one for its last line and one for each
+    // empty line, less the one that a file without a last line break lacks.
+    let breaks = lines.length > 0 ? trailing + 1 : trailing;
+    if (this.open && this.i >= this.lines.length && breaks > 0) breaks--;
     const text = m[1] === "|" ? lines.join("\n") : fold(lines);
     if (chomp === "-") return text;
-    if (chomp === "+") return text + "\n".repeat(lines.length > 0 ? trailing + 1 : trailing);
-    return lines.length > 0 ? `${text}\n` : "";
+    if (chomp === "+") return text + "\n".repeat(breaks);
+    return lines.length > 0 && breaks > 0 ? `${text}\n` : text;
   }
 
   /**
@@ -548,6 +637,13 @@ class Reader {
     const stop = /[\s,[\]{}]/;
     /** @returns {YamlValue} */
     const item = () => {
+      this.deeper();
+      const v = flowItem();
+      this.depth--;
+      return v;
+    };
+    /** @returns {YamlValue} */
+    const flowItem = () => {
       ws();
       const at = this.i - 1;
       /** @type {string | null} */

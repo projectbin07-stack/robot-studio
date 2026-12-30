@@ -1,0 +1,7 @@
+<?xml version="1.0"?>
+<robot xmlns:xacro="http://www.ros.org/wiki/xacro">
+  <xacro:property name="from_package" value="found through $(find docs_demo)"/>
+  <xacro:macro name="package_part" params="name">
+    <part name="${name}" source="docs_demo"/>
+  </xacro:macro>
+</robot>

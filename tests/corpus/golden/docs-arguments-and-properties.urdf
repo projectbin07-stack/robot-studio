@@ -1,0 +1,11 @@
+<?xml version="1.0" ?>
+<!-- Documentation section "Arguments vs. properties": the two kinds of
+     parameter, each with its own namespace, so one name can be both. -->
+<robot name="docs_arguments_and_properties">
+  <same_name argument="0.3" label="[]" property="0.75"/>
+  <holder half="0.375" text="plain text">
+    <origin rpy="0 0 0" xyz="0 0 0.375"/>
+  </holder>
+  <!-- an argument that looks like a number is one inside an expression -->
+  <typed doubled="0.6" label_is_empty="True" through_xacro_arg="0.3"/>
+</robot>

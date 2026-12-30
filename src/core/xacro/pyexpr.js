@@ -28,7 +28,7 @@
 // comprehensions, f-strings, bytes, complex numbers, ellipsis, statements)
 // is rejected with a SyntaxError naming the construct.
 
-import { PyError } from "./pyvalue.js";
+import { LIMITS, PyError, checkInt, surrogate } from "./pyvalue.js";
 
 /**
  * @typedef {{ t: "name" | "num" | "str" | "op" | "kw" | "end", v: string, pos: number, value?: import("./pyvalue.js").PyValue }} Token
@@ -163,8 +163,15 @@ function unescape(body) {
         "\n": "",
       };
       if (e in simple) return simple[e];
-      if (e[0] === "x" || e[0] === "u" || e[0] === "U")
-        return String.fromCodePoint(parseInt(e.slice(1), 16));
+      if (e[0] === "x" || e[0] === "u" || e[0] === "U") {
+        const code = parseInt(e.slice(1), 16);
+        if (code > 0x10ffff)
+          syntax(
+            `(unicode error) 'unicodeescape' codec can't decode ${m}: illegal Unicode character`,
+          );
+        if (code >= 0xd800 && code <= 0xdfff) throw surrogate(code);
+        return String.fromCodePoint(code);
+      }
       if (/^[0-7]/.test(e)) return String.fromCodePoint(parseInt(e, 8));
       if (e[0] === "N") syntax("\\N{...} escapes are not supported");
       return m;
@@ -180,6 +187,7 @@ export function tokenize(src) {
   /** @type {Token[]} */
   const out = [];
   let i = 0;
+  let brackets = 0;
   while (i < src.length) {
     const c = src[i];
     if (/\s/.test(c)) {
@@ -231,10 +239,18 @@ export function tokenize(src) {
         syntax(`invalid number '${src.slice(i).split(/\s/)[0]}'`);
       /** @type {import("./pyvalue.js").PyValue} */
       let value;
-      if (/^0[xXoObB]/.test(text)) value = BigInt(text);
-      else if (/^\d+$/.test(text)) {
+      if (/^0[xXoObB]/.test(text)) {
+        if (text.length > LIMITS.intBits)
+          throw new PyError("MemoryError", `an integer of more than ${LIMITS.intBits} bits`);
+        value = checkInt(BigInt(text));
+      } else if (/^\d+$/.test(text)) {
         if (/^0+[1-9]/.test(text))
           syntax("leading zeros in decimal integer literals are not permitted");
+        // Python's own limit, since 3.11.
+        if (text.length > LIMITS.intDigits)
+          syntax(
+            `Exceeds the limit (${LIMITS.intDigits} digits) for integer string conversion: value has ${text.length} digits`,
+          );
         value = BigInt(text);
       } else value = Number(text);
       out.push({ t: "num", v: numM[1], pos: i, value });
@@ -251,6 +267,10 @@ export function tokenize(src) {
     if (src.startsWith("...", i)) syntax("'...' is not supported");
     const op = OPERATORS.find((o) => src.startsWith(o, i));
     if (op === undefined) throw new PyError("SyntaxError", `unexpected character '${c}'`);
+    // Python's tokenizer counts brackets and stops at the same number.
+    if (op === "(" || op === "[" || op === "{") {
+      if (++brackets > LIMITS.brackets) syntax("too many nested parentheses");
+    } else if (op === ")" || op === "]" || op === "}") brackets = Math.max(0, brackets - 1);
     out.push({ t: "op", v: op, pos: i });
     i += op.length;
   }
@@ -258,17 +278,19 @@ export function tokenize(src) {
   return out;
 }
 
-/** Constructs named when rejected. @type {Record<string, string>} */
-const REJECTED = {
-  for: "for loops outside a comprehension",
-  async: "async comprehensions",
-  await: "await",
-  yield: "yield",
-  ":=": "assignment expressions (:=)",
-  "@": "the @ operator",
-  ";": "statements",
-  "=": "assignment",
-};
+/** Constructs named when rejected. */
+const REJECTED = new Map([
+  ["for", "for loops outside a comprehension"],
+  ["async", "async comprehensions"],
+  ["await", "await expressions"],
+  ["yield", "yield expressions"],
+  [":=", "assignment expressions (:=)"],
+  ["@", "uses of the @ operator"],
+  [";", "statements"],
+  ["=", "assignments"],
+  ["*", "starred items"],
+  ["**", "starred items"],
+]);
 
 /**
  * Parse an expression.
@@ -278,6 +300,21 @@ const REJECTED = {
 export function parseExpression(src) {
   const toks = tokenize(src);
   let p = 0;
+  // The functions below call themselves for what is nested: "not not x",
+  // "- - x", "a if b else c if d else e", "lambda: lambda: 0", and every
+  // bracket. Python's compiler gives up on deep nesting too.
+  let depth = 0;
+  const deeper = () => {
+    if (++depth > LIMITS.nesting)
+      throw new PyError("RecursionError", "maximum recursion depth exceeded during compilation");
+  };
+  /** Names that start with two underscores, which xacro refuses. @type {Set<string>} */
+  const invalid = new Set();
+  /** @param {string} name */
+  const named = (name) => {
+    if (name.startsWith("__")) invalid.add(name);
+    return name;
+  };
   const peek = () => toks[p];
   /** @param {string} v */
   const isOp = (v) => toks[p].t === "op" && toks[p].v === v;
@@ -285,9 +322,8 @@ export function parseExpression(src) {
   const isKw = (v) => toks[p].t === "kw" && toks[p].v === v;
   /** @param {Token} t @returns {never} */
   const unexpected = (t) => {
-    const why = REJECTED[t.v];
-    if (why && (t.t === "kw" || t.t === "op"))
-      syntax(`${why} are not supported in xacro expressions`);
+    const why = t.t === "kw" || t.t === "op" ? REJECTED.get(t.v) : undefined;
+    if (why) syntax(`${why} are not supported in xacro expressions`);
     if (t.t === "kw" && !["and", "or", "not", "in", "is", "if", "else"].includes(t.v))
       syntax(`'${t.v}' is not supported in xacro expressions`);
     throw new PyError(
@@ -317,6 +353,13 @@ export function parseExpression(src) {
 
   /** @returns {Node} */
   const test = () => {
+    deeper();
+    const node = testBody();
+    depth--;
+    return node;
+  };
+  /** @returns {Node} */
+  const testBody = () => {
     if (isKw("lambda")) {
       p++;
       /** @type {{ name: string, def: Node | null }[]} */
@@ -336,7 +379,7 @@ export function parseExpression(src) {
           syntax("non-default argument follows default argument");
         if (params.some((q) => q.name === t.v))
           syntax(`duplicate argument '${t.v}' in function definition`);
-        params.push({ name: t.v, def });
+        params.push({ name: named(t.v), def });
         if (!isOp(",")) break;
         p++;
       }
@@ -368,7 +411,7 @@ export function parseExpression(src) {
       const t = peek();
       if (t.t !== "name") unexpected(t);
       p++;
-      return t.v;
+      return named(t.v);
     };
     const first = one();
     if (!isOp(",")) return first;
@@ -423,7 +466,10 @@ export function parseExpression(src) {
   const notTest = () => {
     if (isKw("not")) {
       p++;
-      return { k: "not", x: notTest() };
+      deeper();
+      const x = notTest();
+      depth--;
+      return { k: "not", x };
     }
     return comparison();
   };
@@ -474,7 +520,10 @@ export function parseExpression(src) {
   const factor = () => {
     if (isOp("-") || isOp("+") || isOp("~")) {
       const op = toks[p++].v;
-      return { k: "unary", op, x: factor() };
+      deeper();
+      const x = factor();
+      depth--;
+      return { k: "unary", op, x };
     }
     return power();
   };
@@ -490,7 +539,10 @@ export function parseExpression(src) {
     const base = primary();
     if (isOp("**")) {
       p++;
-      return { k: "bin", op: "**", a: base, b: factor() };
+      deeper();
+      const b = factor();
+      depth--;
+      return { k: "bin", op: "**", a: base, b };
     }
     return base;
   };
@@ -510,6 +562,7 @@ export function parseExpression(src) {
           if (peek().t === "name" && toks[p + 1].t === "op" && toks[p + 1].v === "=") {
             const name = toks[p].v;
             p += 2;
+            if (kwargs.some(([k]) => k === name)) syntax(`keyword argument repeated: ${name}`);
             kwargs.push([name, test()]);
           } else {
             if (kwargs.length > 0) syntax("positional argument follows keyword argument");
@@ -560,7 +613,7 @@ export function parseExpression(src) {
         const t = peek();
         if (t.t !== "name") unexpected(t);
         p++;
-        x = { k: "attr", obj: x, name: t.v };
+        x = { k: "attr", obj: x, name: named(t.v) };
       } else return x;
     }
   };
@@ -578,7 +631,7 @@ export function parseExpression(src) {
     }
     if (t.t === "name") {
       p++;
-      return { k: "name", id: t.v };
+      return { k: "name", id: named(t.v) };
     }
     if (t.t === "kw") {
       if (t.v === "None" || t.v === "True" || t.v === "False") {
@@ -662,5 +715,10 @@ export function parseExpression(src) {
   if (toks[0].t === "end") syntax("empty expression");
   const tree = exprlist();
   if (peek().t !== "end") unexpected(peek());
+  // As xacro's safe_eval: the expression is refused whether or not the name
+  // would be reached. (xacro looks at the names of the outermost code only,
+  // so it lets one inside a lambda through; this does not.)
+  if (invalid.size > 0)
+    throw new PyError("XacroError", `Use of invalid name(s): ${[...invalid].join(", ")}`);
   return tree;
 }

@@ -1,0 +1,23 @@
+<?xml version="1.0"?>
+<!-- Documentation section "Default parameter values": defaults written with
+     := and the caret that takes a property of the same name from outside. -->
+<robot name="docs_default_parameters" xmlns:xacro="http://www.ros.org/wiki/xacro">
+  <xacro:property name="x" value="3"/>
+  <xacro:property name="y" value="4"/>
+
+  <xacro:macro name="defaults" params="x:=${x} y:=${2*y} z:=0 text:='some text' N:=${None}">
+    <defaults x="${x}" y="${y}" z="${z}" text="${text}" N="${N}" none="${N is None}"/>
+  </xacro:macro>
+  <xacro:defaults/>
+  <xacro:defaults x="10" text="given" N="5"/>
+
+  <xacro:macro name="carets" params="x:=^ y:=^|${2*x} missing:=^|${2*x} word:=^|fallback">
+    <carets x="${x}" y="${y}" missing="${missing}" word="${word}"/>
+  </xacro:macro>
+  <xacro:carets/>
+  <xacro:carets x="1" y="5" missing="6" word="given"/>
+
+  <!-- the outer property is read when the macro is called -->
+  <xacro:property name="x" value="30"/>
+  <xacro:carets/>
+</robot>

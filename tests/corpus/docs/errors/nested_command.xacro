@@ -1,0 +1,6 @@
+<?xml version="1.0"?>
+<!-- "rospack commands": a command cannot contain another one. -->
+<robot name="docs_nested_command" xmlns:xacro="http://www.ros.org/wiki/xacro">
+  <xacro:arg name="package" default="docs_demo"/>
+  <nested find="$(find $(arg package))"/>
+</robot>

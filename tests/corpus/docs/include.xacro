@@ -1,0 +1,25 @@
+<?xml version="1.0"?>
+<!-- Documentation section "Including files", xacro:include: by package, by
+     a name relative to the including file, and into a namespace. -->
+<robot name="docs_include" xmlns:xacro="http://www.ros.org/wiki/xacro">
+  <xacro:include filename="$(find docs_demo)/urdf/other.xacro"/>
+  <xacro:include filename="parts/other.xacro"/>
+  <!-- names of an included file are simply there -->
+  <included from_package="${from_package}" size="${size}" deeper="${deeper}"/>
+  <xacro:package_part name="a"/>
+  <xacro:part name="b"/>
+
+  <!-- or behind a name of their own -->
+  <xacro:include filename="parts/other.xacro" ns="other"/>
+  <xacro:property name="size" value="local"/>
+  <namespaced size="${other.size}" local="${size}" deeper="${other.deeper}"/>
+  <xacro:other.part name="c"/>
+
+  <!-- a second file in a namespace that exists adds to it and redefines what both have -->
+  <xacro:include filename="parts/second.xacro" ns="other"/>
+  <second size="${other.size}" second_only="${other.second_only}" first_only="${other.first_only}"/>
+
+  <!-- an include inside a macro is read by the file that calls the macro -->
+  <xacro:include filename="$(find docs_demo)/urdf/calls_include.xacro"/>
+  <xacro:include_relative/>
+</robot>

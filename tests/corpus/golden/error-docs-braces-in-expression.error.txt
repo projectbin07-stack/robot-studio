@@ -1,0 +1,2 @@
+'{' was never closed (<expression>, line 1) 
+when evaluating expression ' {'a': 1'

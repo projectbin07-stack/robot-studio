@@ -1,0 +1,39 @@
+<?xml version="1.0"?>
+<!-- Documentation section "Available functions and symbols": the builtins
+     that are reached through the python namespace. One element per name. -->
+<robot name="docs_python_namespace" xmlns:xacro="http://www.ros.org/wiki/xacro">
+  <xacro:property name="numbers" value="${[4, 1, 3, 1, 2]}"/>
+  <xacro:property name="words" value="${['base', 'arm', 'tool']}"/>
+
+  <python name="list" value="${python.list((1, 2))}"/>
+  <python name="dict" value="${python.dict(x=1)}"/>
+  <python name="map" value="${python.list(python.map(python.len, words))}"/>
+  <python name="len" value="${python.len(numbers)}"/>
+  <python name="str" value="${python.str(numbers[0]) + '!'}"/>
+  <python name="float" value="${python.float(3)}"/>
+  <python name="int" value="${python.int(-2.5)}"/>
+  <python name="bool" value="${python.bool([])}"/>
+  <python name="min" value="${python.min(numbers)}"/>
+  <python name="max" value="${python.max(words, key=python.len)}"/>
+  <python name="round" value="${python.round(0.125, 2)}"/>
+  <python name="abs" value="${python.abs(-3)} ${python.abs(-0.5)}"/>
+  <python name="all" value="${python.all(n > 0 for n in numbers)} ${python.all([])}"/>
+  <python name="any" value="${python.any(n > 3 for n in numbers)} ${python.any([])}"/>
+  <python name="divmod" value="${python.divmod(17, 5)} ${python.divmod(-7, 2)}"/>
+  <python name="enumerate" value="${python.list(python.enumerate(words))} ${python.list(python.enumerate(words, 1))}"/>
+  <python name="filter" value="${python.list(python.filter(lambda n: n % 2, numbers))} ${python.list(python.filter(None, [0, 1, '', 'a', None]))}"/>
+  <python name="isinstance" value="${python.isinstance(1, int)} ${python.isinstance(1.0, int)} ${python.isinstance(True, int)} ${python.isinstance('a', (int, str))} ${python.isinstance(words, list)}"/>
+  <python name="issubclass" value="${python.issubclass(bool, int)} ${python.issubclass(int, float)} ${python.issubclass(str, (list, str))}"/>
+  <python name="ord" value="${python.ord('A')}"/>
+  <python name="repr" value="${python.repr('it')} ${python.repr(1.0)} ${python.repr(words)}"/>
+  <python name="reversed" value="${python.list(python.reversed(words))}"/>
+  <python name="sorted" value="${python.sorted(numbers)} ${python.sorted(words, key=python.len, reverse=True)}"/>
+  <python name="range" value="${python.list(python.range(3))} ${python.range(1, 7, 2)}"/>
+  <python name="sum" value="${python.sum(numbers)} ${python.sum([0.5, 0.25], 1)}"/>
+  <python name="tuple" value="${python.tuple(words)} ${python.tuple('ab')}"/>
+  <python name="type" value="${python.type(1)} ${python.type(1.0)} ${python.type('a')} ${python.type(words)} ${python.type(None)} ${python.type(True)} ${python.type((1,))} ${python.type(python.dict())}"/>
+  <python name="type_compared" value="${python.type(1) == int} ${python.type(1.0) is float} ${python.type('a') == python.type(1)}"/>
+  <python name="zip" value="${python.list(python.zip(words, numbers))}"/>
+  <python name="slice" value="${numbers[python.slice(1, 3)]} ${words[python.slice(None, None, -1)]} ${python.slice(1, 3)}"/>
+  <python name="hash" value="${python.hash(42)} ${python.hash(True)} ${python.hash(2.0)} ${python.hash(-1)}"/>
+</robot>

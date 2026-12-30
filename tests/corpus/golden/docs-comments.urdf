@@ -1,0 +1,27 @@
+<?xml version="1.0" ?>
+<!-- Documentation section "Comment handling": which comments are dropped,
+     and when the expressions inside a comment are evaluated. -->
+<robot name="docs_comments">
+  <!-- an empty line after it keeps a comment -->
+  <!-- a comment before an ordinary element is kept -->
+  <kept a="1" b="2" c="3" d="4"/>
+  <!-- not evaluated: ${a} -->
+  <!-- evaluated: 3 -->
+  <!-- and the next one too: 3 fallback -->
+  <element_ends_it/>
+  <!-- after an element, not evaluated: ${a} -->
+  <!-- on: 2 -->
+  <!-- off: ${b} -->
+  <!-- on again: 2 -->
+  
+  text that is not white space ends it as well
+  
+  <!-- after text, not evaluated: ${b} -->
+  <group>
+    <!-- inside the group: 3 -->
+  </group>
+  <!-- after the group, not evaluated: ${c} -->
+  <group>
+    <!-- entering an element ends it: ${d} -->
+  </group>
+</robot>

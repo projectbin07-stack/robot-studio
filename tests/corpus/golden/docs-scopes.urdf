@@ -1,0 +1,16 @@
+<?xml version="1.0" ?>
+<!-- Documentation section "Scopes and namespaces": macros, properties and
+     arguments are named apart; a macro opens a scope of its own. -->
+<robot name="docs_scopes">
+  <gripper argument="the argument" property="the property" size="1"/>
+  <seen before="outer"/>
+  <seen after="inner" only_inside="1"/>
+  <helper from="inside"/>
+  <seen deeper="innermost" only_inside="1"/>
+  <seen after_deeper="inner"/>
+  <seen outside="outer"/>
+  <helper from="outside"/>
+  <returned result="42"/>
+  <middle to_global="set two levels down" to_parent="set two levels down"/>
+  <top to_global="set two levels down"/>
+</robot>

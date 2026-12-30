@@ -204,6 +204,26 @@ test("substitution args: $(arg), $(eval), $(env), $(optenv), $(dirname), $(cwd),
   fails(() => expand(`<v a="$(find nopkg)"/>`), /package 'nopkg' not found/);
   fails(() => expand(`<v a="$(find)"/>`), /exactly one argument/);
   fails(() => expand(`<v a="$(bogus x)"/>`), /Unknown substitution command \[bogus x\]/);
+  fails(
+    () => expand(`<v a="$(arg $x)"/>`),
+    /Dollar signs "\$" cannot be inside of substitution args \[\$\(arg \$x\)\]/,
+  );
+  fails(
+    () => expand(`<v a="$(arg (x)"/>`),
+    /Invalid left parenthesis "\(" in substitution args \[\$\(arg \(x\)\]/,
+  );
+  // $(...) ends at the first ")", so that no call can be written in $(eval ...).
+  fails(
+    () => expand(`<v a="$(eval len('ab'))"/>`),
+    /SyntaxError.*\nwhen evaluating \$\(eval len\('ab'\)/,
+  );
+  assert.match(
+    expand(
+      `<v a="$(eval arg)" b="$(eval env)" c="$(eval find)" d="$(eval optenv)" e="$(eval dirname)" f="$(eval sin)"/>`,
+    ),
+    /a="&lt;built-in function arg&gt;" b="&lt;built-in function env&gt;" c="&lt;built-in function find&gt;" d="&lt;built-in function optenv&gt;" e="&lt;built-in function dirname&gt;" f="&lt;built-in function sin&gt;"/,
+  );
+  fails(() => expand(`<v a="$(eval math)"/>`), /NameError: name 'math' is not defined/);
   fails(() => expand(`<v a="$(eval __import__)"/>`), /double underscore/);
   fails(() => expand(`<v a="$(eval nope + 1)"/>`), /name 'nope' is not defined/);
   fails(() => expand(`<v a="\${x"/>`), /invalid expression: \$\{x/);
@@ -242,8 +262,16 @@ test("xacro.* helpers and deprecated direct calls", () => {
   assert.ok(texts.some((t) => /Using abs_filename\(\) directly is deprecated/.test(t)));
   fails(() => expand(`<v a="\${xacro.fatal('stop', 1)}"/>`), /stop 1/);
   fails(() => expand(`<v a="\${xacro.arg('zz')}"/>`), /KeyError/);
-  fails(() => expand(`<v a="\${xacro.dotify(1)}"/>`), /expects a dict/);
-  fails(() => expand(`<v a="\${xacro.dotify(dict(k=1)).z}"/>`), /has no attribute 'z'/);
+  // xacro.dotify is the class of the dicts that load_yaml gives: it takes what dict() takes.
+  fails(() => expand(`<v a="\${xacro.dotify(1)}"/>`), /TypeError: 'int' object is not iterable/);
+  fails(
+    () => expand(`<v a="\${xacro.dotify(dict(k=1)).z}"/>`),
+    /AttributeError: The yaml dictionary has no key 'z'/,
+  );
+  fails(
+    () => expand(`<v a="\${xacro.dotify(dict(k=1))['z']}"/>`),
+    /AttributeError: The yaml dictionary has no key 'z'/,
+  );
 });
 
 test("xacro.load_yaml: values, dotted access, unit tags and the files read", () => {
@@ -315,7 +343,7 @@ test("xacro.load_yaml: errors say which file and why", () => {
   assert.match(load("a: 1\n", "c.a"), /a="1"/);
   assert.match(load("", "c"), /a="None"/);
   assert.match(load("- 1\n- x\n", "c[1]"), /a="x"/);
-  fails(() => load("a: 1\n", "c.b"), /has no attribute 'b'/);
+  fails(() => load("a: 1\n", "c.b"), /AttributeError: The yaml dictionary has no key 'b'/);
   fails(() => load("a: [1,\n"), /cannot read \/p\/c.yaml: line 1: a \[ or \{ is not closed/);
   fails(() => load("a: 1\n---\nb: 2\n"), /c.yaml: line 2: several documents/);
   fails(
@@ -454,6 +482,23 @@ test("the document reader: syntax errors with positions, normalisation, entities
     ['<a b="x/>', /unterminated value/],
     ["<a>&bogus;</a>", /unknown entity/],
     ["<a>&#xFFFFFFF;</a>", /bad character reference/],
+    ["<a>&#x110000;</a>", /bad character reference &#x110000;$/],
+    // What XML does not allow, as expat refuses it: written out, or referred to.
+    ["<a>x\x01y</a>", /a character that XML does not allow \(U\+0001\)/],
+    ['<a v="\x00"/>', /a character that XML does not allow \(U\+0000\)/],
+    ["<a><!-- \x0b --></a>", /a character that XML does not allow \(U\+000B\)/],
+    ["<a>\x0c</a>", /a character that XML does not allow \(U\+000C\)/],
+    ["<a>\x1f</a>", /a character that XML does not allow \(U\+001F\)/],
+    ["<a>\ufffe</a>", /a character that XML does not allow \(U\+FFFE\)/],
+    ["<a>\uffff</a>", /a character that XML does not allow \(U\+FFFF\)/],
+    ["<a>\ud83d</a>", /a character that XML does not allow \(U\+D83D\)/],
+    ["<a>\ude00x</a>", /a character that XML does not allow \(U\+DE00\)/],
+    ["<a>&#x1;</a>", /bad character reference &#x1;: XML does not allow that character/],
+    ["<a>&#0;</a>", /bad character reference &#0;: XML does not allow/],
+    ['<a v="&#xB;"/>', /bad character reference &#xB;: XML does not allow/],
+    ["<a>&#xD83D;&#xDE00;</a>", /bad character reference &#xD83D;: XML does not allow/],
+    ["<a>&#xFFFE;</a>", /bad character reference &#xFFFE;: XML does not allow/],
+    ["<a>&#65535;</a>", /bad character reference &#65535;: XML does not allow/],
     ["<a>a & b</a>", /bare '&'/],
     ["<a><!-- x </a>", /unterminated comment/],
     ["<a><![CDATA[x</a>", /unterminated CDATA/],
@@ -472,6 +517,19 @@ test("the document reader: syntax errors with positions, normalisation, entities
   const copy = cloneNode(el);
   copy.attrs.v = "changed";
   assert.equal(el.attrs.v, "x y z");
+  // The line and the column of a character that XML does not allow.
+  assert.throws(
+    () => parseDocument("<a>\n  <b/>\n  x\x01\n</a>", "f.xml"),
+    (/** @type {unknown} */ e) => e instanceof XmlSyntaxError && e.line === 3 && e.col === 4,
+  );
+  // Next to each of them, what XML does allow: expat takes these too.
+  const edge = parseDocument(
+    '<a v="&#x9;&#xA;&#xD;&#x20;&#x7F;&#x85;&#xD7FF;&#xE000;&#xFFFD;&#x10000;&#x10FFFF;">\x7f\x85\ud7ff\ue000\ufffd\ufeff\u{1f600}\u{10ffff}</a>',
+  );
+  assert.equal(edge.attrs.v, "\t\n\r \x7f\x85\ud7ff\ue000\ufffd\u{10000}\u{10ffff}");
+  assert.deepEqual(edge.children, [
+    { type: "text", value: "\x7f\x85\ud7ff\ue000\ufffd\ufeff\u{1f600}\u{10ffff}" },
+  ]);
 });
 
 test("looksLikeXacro tells plain URDF from xacro", () => {

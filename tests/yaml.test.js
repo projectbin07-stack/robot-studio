@@ -71,8 +71,12 @@ test("line endings and a byte order mark do not change the result", () => {
   const text = "a: 1\nb:\n  - 2\n  - |\n    x\n    y\n";
   const want = typed(read(text));
   assert.deepEqual(typed(read(text.replace(/\n/g, "\r\n"))), want);
+  assert.deepEqual(typed(read(text.replace(/\n/g, "\r"))), want);
   assert.deepEqual(typed(read(`\uFEFF${text}`)), want);
-  assert.deepEqual(typed(read(text.trimEnd())), want);
+  // A file without a last line break reads the same, but for a block scalar
+  // at its end: that has no line break to keep, to PyYAML as well.
+  assert.deepEqual(typed(read("a: 1\nb:\n  - 2")), typed(read("a: 1\nb:\n  - 2\n")));
+  assert.deepEqual(typed(read(text.trimEnd())), typed(read(text.replace("|\n", "|-\n"))));
 });
 
 test("errors name the line", () => {
@@ -124,6 +128,31 @@ test("what the reader does not support is refused, not guessed", () => {
   refused("a: {[1, 2]: x}\n", /cannot be a key/);
   refused("a: !custom [1]\n", /cannot be used on a mapping/);
   assert.throws(() => parseYaml("a: !degrees 90\n"), /unknown tag !degrees/);
+  // Half of a surrogate pair: two side by side would be one character here,
+  // and two to PyYAML, which takes them.
+  refused(
+    'a: "\\ud83d"\n',
+    /\\ud83d is half of a character \(a surrogate\), which is not supported/,
+  );
+  refused('a: "\\ud83d\\ude00"\n', /half of a character/);
+  refused('a: "\\U0000DFFF"\n', /half of a character/);
+  assert.equal(
+    /** @type {Map<string, string>} */ (read('a: "\\U0001F600\\uD7FF\\uE000"\n')).get("a"),
+    "\u{1f600}\ud7ff\ue000",
+  );
+  // An escape beyond the last character stops PyYAML with an error of Python's.
+  refused('a: "\\U00110000"\n', /line 1: \\U00110000 is beyond the last character, U\+10FFFF/);
+  refused('a: "\\UFFFFFFFF"\n', /beyond the last character/);
+  // The other line breaks of YAML: PyYAML ends a line at each of them.
+  refused("a: 1\x85b: 2\n", /line 1: the line break U\+0085 is not supported/);
+  refused("a: 1\nb: |\n  x\u2028  y\n", /line 3: the line break U\+2028 is not supported/);
+  refused("a: 1\n\nb: 2\u2029", /line 3: the line break U\+2029 is not supported/);
+  // Half of a surrogate pair written out, which no file read as UTF-8 holds.
+  refused(
+    "a: 1\nb: x\ud83dy\n",
+    /line 2: unacceptable character #xd83d: special characters are not allowed/,
+  );
+  refused("a: 1\r\nb: 2\rc: \x07\n", /line 3: unacceptable character #x0007/);
 });
 
 test("resolveScalar follows YAML 1.1 as PyYAML implements it", () => {

@@ -1,0 +1,27 @@
+<?xml version="1.0"?>
+<!-- Documentation section "Evaluation order": a property is evaluated when
+     it is first used, unless lazy_eval="false" asks for it at once. -->
+<robot name="docs_evaluation_order" xmlns:xacro="http://www.ros.org/wiki/xacro">
+  <!-- defined before what it depends on -->
+  <xacro:property name="var2" value="${2*var1}"/>
+  <xacro:property name="var1" value="42"/>
+  <lazy var2="${var2}"/>
+
+  <!-- nothing was evaluated yet when base changed, so the later value counts -->
+  <xacro:property name="scaled" value="${base * 10}"/>
+  <xacro:property name="base" value="1"/>
+  <xacro:property name="base" value="2"/>
+  <lazy scaled="${scaled}"/>
+  <!-- once used, the value is kept -->
+  <xacro:property name="base" value="3"/>
+  <lazy scaled_again="${scaled}" base="${base}"/>
+
+  <!-- evaluated at once, a property can be redefined from its own value -->
+  <xacro:property name="text" value="Some MIXED Case"/>
+  <xacro:property name="text" value="${text.lower()}" lazy_eval="false"/>
+  <eager text="${text}"/>
+  <xacro:property name="count" value="1"/>
+  <xacro:property name="count" value="${count + 1}" lazy_eval="false"/>
+  <xacro:property name="count" value="${count + 1}" lazy_eval="false"/>
+  <eager count="${count}"/>
+</robot>

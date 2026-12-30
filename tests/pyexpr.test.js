@@ -132,7 +132,9 @@ test("strings, containers and comparisons behave like Python", () => {
   assert.equal(py("dict(dict(a=1), b=2)"), "{'a': 1, 'b': 2}");
   assert.equal(py("dict(a=1).get('a'), dict(a=1).get('z')"), "(1, None)");
   assert.equal(py("list(dict(a=1, b=2).keys()) + list(dict(a=1).values())"), "['a', 'b', 1]");
-  assert.equal(py("dict(a=1).items()"), "[('a', 1)]");
+  // keys(), values() and items() are views, as in Python 3: list() makes a list of one.
+  assert.equal(py("dict(a=1).items()"), "dict_items([('a', 1)])");
+  assert.equal(py("dict(a=1).keys(), dict(a=1).values()"), "(dict_keys(['a']), dict_values([1]))");
   assert.equal(py("[1, 2].index(2), [1, 1].count(1)"), "(1, 2)");
   assert.throws(() => py("[1].index(5)"), /is not in list/);
   assert.throws(() => py("dict(a=1)['b']"), /KeyError/);
@@ -142,7 +144,10 @@ test("strings, containers and comparisons behave like Python", () => {
   assert.throws(() => py("5[0:1]"), /not subscriptable/);
   assert.throws(() => py("[1][::0]"), /step cannot be zero/);
   assert.throws(() => py("dict([1])"), /TypeError|ValueError/);
-  assert.throws(() => py("dict([(1, 2, 3)])"), /wrong length/);
+  assert.throws(
+    () => py("dict([(1, 2, 3)])"),
+    /ValueError: dictionary update sequence element #0 has length 3; 2 is required/,
+  );
   assert.throws(() => py("dict(1, 2)"), /at most 1/);
   assert.throws(() => py("{[1]: 2}"), /unhashable/);
   assert.equal(
@@ -238,7 +243,8 @@ test("builtins and math functions exposed by xacro", () => {
     ),
     "(range(0, 3), range(1, 6, 2), [3, 2, 1], 4)",
   );
-  assert.throws(() => py("python.range()"), /expected 1 to 3/);
+  assert.throws(() => py("python.range()"), /TypeError: range expected at least 1 argument, got 0/);
+  assert.throws(() => py("python.range(1, 2, 3, 4)"), /TypeError: range expected at most 3/);
   assert.throws(() => py("python.range(1, 2, 0)"), /must not be zero/);
   assert.equal(py("list(python.zip([1, 2], 'ab')), python.zip()"), "([(1, 'a'), (2, 'b')], [])");
   assert.equal(
@@ -287,7 +293,9 @@ test("builtins and math functions exposed by xacro", () => {
   assert.throws(() => py("factorial(1.5)"), /must be an integer/);
   assert.throws(() => py("sin(1, 2)"), /takes 1 argument/);
   assert.throws(() => py("sin(x=1)"), /no keyword arguments/);
-  assert.throws(() => py("math.nosuch"), /has no attribute/);
+  // math, python and xacro are namespaces of xacro: a name they lack is a NameError.
+  assert.throws(() => py("math.nosuch"), /NameError: name 'nosuch' is not defined \(in math\)/);
+  assert.throws(() => py("python.eval"), /NameError: name 'eval' is not defined \(in python\)/);
   assert.throws(() => py("nosuch"), /NameError: name 'nosuch' is not defined/);
   assert.throws(() => py("1()"), /'int' object is not callable/);
 });
@@ -313,7 +321,8 @@ test("anything outside the grammar is rejected, never executed", () => {
     ["(y := 1)", /assignment expressions/],
     ["__import__('os')", /invalid name/],
     ["().__class__", /invalid name/],
-    ["'a'._private", /private attribute/],
+    // A name with one underscore is only a name that a str does not have.
+    ["'a'._private", /AttributeError: 'str' object has no attribute '_private'/],
     ["f'{1}'", /f-strings/],
     ["b'x'", /bytes/],
     ["1j", /complex/],
@@ -482,7 +491,11 @@ test("lambda: arguments, defaults, closures, and as a key", () => {
     ["(lambda a: a)(1, a=2)", /multiple values for argument 'a'/],
     ["sorted([1], cmp=1)", /'cmp' is an invalid keyword argument for sort\(\)/],
     ["sorted([1], [2])", /sorted expected 1 argument, got 2/],
-    ["max([1], default=0)", /unexpected keyword argument 'default'/],
+    ["max([1], nosuch=0)", /unexpected keyword argument 'nosuch'/],
+    [
+      "max(1, 2, default=0)",
+      /Cannot specify a default for max\(\) with multiple positional arguments/,
+    ],
     ["sorted([1, 'a'])", /'<' not supported between instances/],
     ["sorted([1, 2], key=3)", /'int' object is not callable/],
   ]);
@@ -495,10 +508,15 @@ test("an expression cannot hang or overflow the page", () => {
     () => py("(lambda f: f(f))(lambda f: f(f))"),
     /RecursionError: maximum recursion depth/,
   );
-  // A comprehension over a product of ranges stops at the work limit.
+  // A comprehension over a product of ranges stops at the size of a list,
   assert.throws(
     () => py("[0 for a in range(100000) for b in range(100000)]"),
-    /MemoryError: the expression does too much work/,
+    /MemoryError: more than 1000000 items in a list, tuple, dict or set/,
+  );
+  // and one that keeps nothing stops at the work limit.
+  assert.throws(
+    () => py("[0 for a in range(100000) for b in range(100000) if b < 0]"),
+    /MemoryError: the expression does too much work \(more than 10000000 steps\)/,
   );
   // The count starts again with each expression: after the failure above
   // (which left nothing to spend) an ordinary comprehension still works.

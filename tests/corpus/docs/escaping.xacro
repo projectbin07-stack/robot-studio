@@ -1,0 +1,10 @@
+<?xml version="1.0"?>
+<!-- Documentation section "Escaping $": a doubled dollar sign keeps what
+     follows it out of evaluation. -->
+<robot name="docs_escaping" xmlns:xacro="http://www.ros.org/wiki/xacro">
+  <xacro:property name="n" value="3"/>
+  <xacro:arg name="who" default="arm"/>
+  <escaped expression="$${n + 1}" command="$$(arg who)" both="$${n} is ${n} and $$(arg who) is $(arg who)"
+           plain_dollar="costs $5" trailing="50$" before_text="$n and $ {n}"/>
+  <text>write $${name} for a property and $$(arg name) for an argument: ${n}, $(arg who)</text>
+</robot>

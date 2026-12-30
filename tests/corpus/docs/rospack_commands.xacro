@@ -1,0 +1,10 @@
+<?xml version="1.0"?>
+<!-- Documentation section "rospack commands": $(...) substitutions. -->
+<robot name="docs_rospack_commands" xmlns:xacro="http://www.ros.org/wiki/xacro">
+  <xacro:arg name="my_argument" default="from the default"/>
+  <xacro:arg name="mesh" default="base.stl"/>
+  <commands find="$(find docs_demo)" arg="$(arg my_argument)"
+            mesh="package://docs_demo/meshes/$(arg mesh)" in_path="$(find docs_demo)/meshes/$(arg mesh)"
+            optenv="$(optenv ROBOT_STUDIO_CORPUS_UNSET fallback value)" optenv_empty="[$(optenv ROBOT_STUDIO_CORPUS_UNSET)]"/>
+  <in_text>meshes are under $(find docs_demo)/meshes</in_text>
+</robot>

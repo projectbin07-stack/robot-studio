@@ -1,0 +1,32 @@
+<?xml version="1.0"?>
+<!-- Documentation section "Introduction": a macro with parameters and defaults,
+     a property local to it built with a conditional expression, and one call
+     per side of the robot. -->
+<robot name="docs_introduction" xmlns:xacro="http://www.ros.org/wiki/xacro">
+  <xacro:macro name="arm" params="prefix:='' parent reflect:=1">
+    <xacro:property name="prefix_" value="${prefix + '_' if prefix else ''}"/>
+    <link name="${prefix_}upperarm"/>
+    <joint name="${prefix_}shoulder" type="revolute">
+      <parent link="${parent}"/>
+      <child link="${prefix_}upperarm"/>
+      <origin xyz="0 ${reflect * 0.2} 0.5" rpy="0 0 0"/>
+      <axis xyz="${reflect} 0 0"/>
+      <limit lower="-1.5" upper="1.5" effort="20" velocity="2"/>
+    </joint>
+    <link name="${prefix_}forearm"/>
+    <joint name="${prefix_}elbow" type="revolute">
+      <parent link="${prefix_}upperarm"/>
+      <child link="${prefix_}forearm"/>
+      <origin xyz="0 0 -0.3" rpy="0 0 0"/>
+      <axis xyz="0 ${reflect} 0"/>
+      <limit lower="0" upper="2.5" effort="10" velocity="2"/>
+    </joint>
+  </xacro:macro>
+
+  <link name="torso"/>
+  <xacro:arm prefix="left" parent="torso" reflect="1"/>
+  <xacro:arm prefix="right" parent="torso" reflect="-1"/>
+  <!-- every default at once: no prefix, so no separator either -->
+  <link name="pedestal"/>
+  <xacro:arm parent="pedestal"/>
+</robot>

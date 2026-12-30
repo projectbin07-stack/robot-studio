@@ -1,0 +1,9 @@
+<?xml version="1.0"?>
+<!-- A macro that includes a file by a relative name. The file next to this
+     one is not the one that is read: see the documentation corpus case. -->
+<robot xmlns:xacro="http://www.ros.org/wiki/xacro">
+  <xacro:macro name="include_relative">
+    <xacro:include filename="relative_target.xacro"/>
+    <relative_include read="${relative_target}"/>
+  </xacro:macro>
+</robot>

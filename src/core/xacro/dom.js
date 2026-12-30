@@ -10,6 +10,8 @@
 // predefined entities and character references, comments, CDATA and
 // processing instructions. DTD internal subsets are rejected.
 
+import { LIMITS } from "./pyvalue.js";
+
 /**
  * @typedef {object} XText
  * @property {"text"} type
@@ -56,8 +58,40 @@ export class XmlSyntaxError extends Error {
 
 const NAME_START = /[A-Za-z_:À-￿]/;
 const NAME_CHAR = /[A-Za-z0-9_:.\-·À-￿]/;
-/** @type {Record<string, string>} */
-const ENTITIES = { lt: "<", gt: ">", amp: "&", quot: '"', apos: "'" };
+const ENTITIES = new Map([
+  ["lt", "<"],
+  ["gt", ">"],
+  ["amp", "&"],
+  ["quot", '"'],
+  ["apos", "'"],
+]);
+
+// What XML does not allow in a document: most control characters, the two
+// code points that are no character, and half of a surrogate pair. expat,
+// which the official xacro reads with, refuses each of them, written out
+// ("not well-formed") or as a reference ("reference to invalid character
+// number"). Kept, one would make the result a file that no XML reader takes.
+const NOT_XML = /[\0-\x08\x0b\x0c\x0e-\x1f\ufffe\uffff]|\p{Cs}/u;
+
+/** A character as U+0001. @param {string} ch */
+const codeOf = (ch) =>
+  `U+${/** @type {number} */ (ch.codePointAt(0)).toString(16).toUpperCase().padStart(4, "0")}`;
+
+/**
+ * Sets an attribute. A plain assignment would lose the one name that
+ * JavaScript keeps for itself, "__proto__", which XML is free to use.
+ * @param {Record<string, string>} attrs
+ * @param {string} name
+ * @param {string} value
+ */
+export function setAttr(attrs, name, value) {
+  Object.defineProperty(attrs, name, {
+    value,
+    writable: true,
+    enumerable: true,
+    configurable: true,
+  });
+}
 
 /**
  * Parse a document and return its root element.
@@ -84,6 +118,11 @@ export function parseDocument(input, file = "<string>") {
         lineStart = i + 1;
       }
   };
+  const bad = NOT_XML.exec(src);
+  if (bad) {
+    advance(bad.index);
+    fail(`a character that XML does not allow (${codeOf(bad[0])})`);
+  }
   /** @param {string} s */
   const at = (s) => src.startsWith(s, i);
   /** @param {string} end @param {string} what */
@@ -110,11 +149,14 @@ export function parseDocument(input, file = "<string>") {
       if (ent[0] === "#") {
         const code = ent[1] === "x" ? parseInt(ent.slice(2), 16) : parseInt(ent.slice(1), 10);
         if (!Number.isFinite(code) || code > 0x10ffff) fail(`bad character reference ${m}`);
-        return String.fromCodePoint(code);
+        const ch = String.fromCodePoint(code);
+        if (NOT_XML.test(ch))
+          fail(`bad character reference ${m}: XML does not allow that character`);
+        return ch;
       }
-      const v = ENTITIES[ent];
+      const v = ENTITIES.get(ent);
       if (v === undefined) fail(`unknown entity ${m}`);
-      return v;
+      return /** @type {string} */ (v);
     });
 
   /** @type {XComment[]} */
@@ -138,9 +180,13 @@ export function parseDocument(input, file = "<string>") {
     }
   };
 
+  let depth = 0;
   /** @returns {XElement} */
   const readElement = () => {
     const elLine = line;
+    // What is read here is walked by functions that call themselves.
+    if (++depth > LIMITS.elements)
+      fail(`elements are nested more than ${LIMITS.elements} levels deep`);
     advance(i + 1);
     const name = readName();
     /** @type {Record<string, string>} */
@@ -152,6 +198,7 @@ export function parseDocument(input, file = "<string>") {
       skipSpace();
       if (at("/>")) {
         advance(i + 2);
+        depth--;
         return el;
       }
       if (at(">")) {
@@ -171,7 +218,7 @@ export function parseDocument(input, file = "<string>") {
       const raw = src.slice(i + 1, end);
       if (raw.includes("<")) fail(`'<' inside the value of attribute ${key}`);
       if (Object.hasOwn(attrs, key)) fail(`duplicate attribute ${key} on <${name}>`);
-      attrs[key] = decode(raw.replace(/[\t\n]/g, " "));
+      setAttr(attrs, key, decode(raw.replace(/[\t\n]/g, " ")));
       advance(end + 1);
     }
     const kids = el.children;
@@ -190,6 +237,7 @@ export function parseDocument(input, file = "<string>") {
         skipSpace();
         if (src[i] !== ">") fail(`expected '>' after </${close}`);
         advance(i + 1);
+        depth--;
         return el;
       }
       if (at("<!--")) {
@@ -232,6 +280,18 @@ export function cloneNode(node) {
     attrs: { ...node.attrs },
     children: node.children.map((c) => cloneNode(c)),
   });
+}
+
+/**
+ * How many nodes a copy of this one takes.
+ * @param {XNode} node
+ * @returns {number}
+ */
+export function nodeCount(node) {
+  if (node.type !== "element") return 1;
+  let n = 1 + Object.keys(node.attrs).length;
+  for (const c of node.children) n += nodeCount(c);
+  return n;
 }
 
 /**

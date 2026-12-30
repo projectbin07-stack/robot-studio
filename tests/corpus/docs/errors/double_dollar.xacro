@@ -1,0 +1,6 @@
+<?xml version="1.0"?>
+<!-- "Escaping $": a doubled dollar sign is an escape only in front of a
+     brace or a parenthesis. Anywhere else xacro cannot read it. -->
+<robot name="docs_double_dollar" xmlns:xacro="http://www.ros.org/wiki/xacro">
+  <price value="costs $$5"/>
+</robot>

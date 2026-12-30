@@ -1,0 +1,4 @@
+circular variable definition: text -> text
+Consider disabling lazy evaluation via lazy_eval="false" 
+when evaluating expression 'text.lower()' 
+when evaluating expression 'text'

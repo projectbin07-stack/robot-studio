@@ -1,0 +1,15 @@
+<?xml version="1.0" ?>
+<!-- Documentation section "Expression evaluation": Python expressions in
+     ${...}, the names of the math module, and what cannot be written. -->
+<robot name="docs_expressions">
+  <plain in_text="frame base_link of 1" value="base_link"/>
+  <arithmetic value="0.10132119364233778"/>
+  <comprehension value="[0, 1, 4, 9, 16, 25, 36, 49, 64, 81]"/>
+  <angles degrees="180.0" one="1.0" radians="1.5707963267948966"/>
+  <!-- an expression ends at the first closing brace, so a dict is built with dict() -->
+  <dictionary member="2" value="{'a': 1, 'b': 2}"/>
+  <!-- the math module, directly and under its own name -->
+  <math e="2.718281828459045" exp="2.718281828459045" fabs="2.0" pi="3.141592653589793" qualified="4.0 True 2 0.7853981633974483" sin="0.49999999999999994"/>
+  <!-- the names that need no prefix -->
+  <direct bool="False True" dict="{'k': 1}" float="2.0" int="10" len="4" list="['a', 'b', 'c']" map="['1', '2']" max="3" min="1" round="2 4 1.23" str="1.5" truth="True"/>
+</robot>

@@ -1,0 +1,6 @@
+<?xml version="1.0" ?>
+<!-- Documentation section "Including files": $(cwd) is the directory the
+     xacro process was started in, here the top of the repository. -->
+<robot name="docs_cwd">
+  <cwd included="from the second file" value="@ROOT@"/>
+</robot>

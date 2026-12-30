@@ -53,7 +53,11 @@ export function runCase(c) {
   let actual;
   let out = "";
   try {
-    const r = expandXacro(`${ROOT}/${c.entry}`, new NodeFs(packages), { args: c.args ?? {} });
+    // $(cwd) is the repository root, as for the official xacro (scripts/xacro_golden.py).
+    const r = expandXacro(`${ROOT}/${c.entry}`, new NodeFs(packages), {
+      args: c.args ?? {},
+      cwd: ROOT,
+    });
     out = serializeXml(r.root).split(ROOT).join("@ROOT@");
     actual = "urdf";
   } catch (e) {

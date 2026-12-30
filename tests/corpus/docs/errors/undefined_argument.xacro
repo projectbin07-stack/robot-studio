@@ -1,0 +1,6 @@
+<?xml version="1.0"?>
+<!-- "Arguments vs. properties": a property is not an argument. -->
+<robot name="docs_undefined_argument" xmlns:xacro="http://www.ros.org/wiki/xacro">
+  <xacro:property name="width" value="0.75"/>
+  <uses value="$(arg width)"/>
+</robot>

@@ -4,7 +4,7 @@
 // "true") become numbers or booleans when stored. Macro calls and
 // namespaced includes open child scopes; lookups walk up to the globals.
 
-import { PyError } from "./pyvalue.js";
+import { PyError, scanFloat, scanInt } from "./pyvalue.js";
 import { NOT_FOUND } from "./pyeval.js";
 
 /** @typedef {import("./pyvalue.js").PyValue} PyValue */
@@ -20,13 +20,11 @@ export function evalLiteral(value) {
   if (typeof value !== "string") return value;
   if (value.length >= 2 && value[0] === "'" && value[value.length - 1] === "'")
     return value.slice(1, -1);
+  // xacro keeps a value with an underscore as text, though Python reads 1_000.
   if (value.includes("_")) return value;
-  const t = value.trim();
-  if (/^[+-]?\d+$/.test(t)) return BigInt(t);
-  if (/^[+-]?(\d+\.?\d*(e[+-]?\d+)?|\.\d+(e[+-]?\d+)?)$/i.test(t)) return Number(t);
-  const special = /^([+-]?)(inf|infinity|nan)$/i.exec(t);
-  if (special)
-    return special[2].toLowerCase() === "nan" ? NaN : special[1] === "-" ? -Infinity : Infinity;
+  // Python's int(), then its float(): an int of more than 4300 digits is a float.
+  const number = scanInt(value) ?? scanFloat(value);
+  if (number !== null) return number;
   if (value === "true" || value === "True") return true;
   if (value === "false" || value === "False") return false;
   return value;

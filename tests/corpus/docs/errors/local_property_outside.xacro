@@ -1,0 +1,10 @@
+<?xml version="1.0"?>
+<!-- "Scopes and namespaces": a property defined in a macro is not known
+     outside it. -->
+<robot name="docs_local_property_outside" xmlns:xacro="http://www.ros.org/wiki/xacro">
+  <xacro:macro name="defines">
+    <xacro:property name="only_inside" value="1"/>
+  </xacro:macro>
+  <xacro:defines/>
+  <uses value="${only_inside}"/>
+</robot>

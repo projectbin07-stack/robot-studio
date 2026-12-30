@@ -1,0 +1,7 @@
+<?xml version="1.0" ?>
+<!-- Documentation section "Escaping $": a doubled dollar sign keeps what
+     follows it out of evaluation. -->
+<robot name="docs_escaping">
+  <escaped before_text="$n and $ {n}" both="${n} is 3 and $(arg who) is arm" command="$(arg who)" expression="${n + 1}" plain_dollar="costs $5" trailing="50$"/>
+  <text>write ${name} for a property and $(arg name) for an argument: 3, arm</text>
+</robot>
