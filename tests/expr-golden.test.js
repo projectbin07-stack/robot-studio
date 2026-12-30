@@ -46,7 +46,27 @@ const REFUSALS = [
   [
     "starred parameters, arguments and items",
     /starred (parameters|arguments|items) are not supported/,
-    4,
+    8,
+  ],
+  [
+    "positional-only parameters",
+    /^SyntaxError: positional-only parameters \(a '\/' among those of a lambda\) are not supported/,
+    3,
+  ],
+  [
+    "a comprehension that assigns to an item or an attribute",
+    /^SyntaxError: a comprehension that assigns to an item or an attribute is not supported/,
+    3,
+  ],
+  [
+    "a number with a keyword right behind it, which Python reads with a warning",
+    /^SyntaxError: invalid number '[0-9a-fox._]+(if|else|or|and|in|is|not|for)'/,
+    15,
+  ],
+  [
+    "the dict that a view of a dict belongs to",
+    /^AttributeError: 'dict_(keys|values|items)' object has no attribute 'mapping'/,
+    2,
   ],
   [
     "f-strings, bytes and triple-quoted strings",
@@ -76,6 +96,11 @@ const REFUSALS = [
     /^ValueError: xacro\.tokenize\(\): a backslash or a '\]' among the separators is not supported/,
     4,
   ],
+  [
+    "a namespace as text, which is a dict of every name it holds in xacro",
+    /^TypeError: a namespace \(math, python, xacro or that of an include\) as text is not supported/,
+    5,
+  ],
 ];
 
 /** The exception that the official xacro raises, as Robot Studio names it. @param {string} type */
@@ -86,7 +111,13 @@ const named = (type) => (type === "XacroException" ? "" : `${type}: `);
  * @param {string} expr
  */
 function evaluate(expr) {
-  const escaped = expr.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/"/g, "&quot;");
+  // A line break or a tab is written as a reference: as it stands, the value
+  // of an attribute would hold a space for it.
+  const escaped = expr
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/"/g, "&quot;")
+    .replace(/[\t\n\r]/g, (c) => `&#${c.charCodeAt(0)};`);
   const fs = memFs({
     "/pkg/main.xacro": `<robot name="t" xmlns:xacro="http://www.ros.org/wiki/xacro"><v a="\${${escaped}}"/></robot>`,
   });
@@ -134,9 +165,9 @@ test("expressions give what the official xacro gives for every case of the fixtu
     Object.fromEntries(REFUSALS.map(([reason, , count]) => [reason, count])),
   );
   const refusals = REFUSALS.reduce((n, [, , count]) => n + count, 0);
-  assert.equal(refusals, 78);
+  assert.equal(refusals, 110);
   assert.equal(same, CASES.length - refusals);
-  assert.equal(ANY_VERSION.length, 1917);
-  assert.equal(SINCE_312.length, 90);
+  assert.equal(ANY_VERSION.length, 2332);
+  assert.equal(SINCE_312.length, 102);
   assert.equal(IN_312_313.length, 25);
 });

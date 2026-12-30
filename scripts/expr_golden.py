@@ -1588,6 +1588,20 @@ dict(a=1).keys().isdisjoint(dict(a=1).values())
 dict(a=1, b=2).keys().isdisjoint(dict(c=[]).values())
 dict(a=1).keys().isdisjoint('xyz')
 dict(a=1).keys().isdisjoint('xya')
+python.callable(dict(a=1).keys().isdisjoint)
+python.callable(dict(a=1).items().isdisjoint)
+dict(a=1).values().isdisjoint
+dict(a=1).values().isdisjoint([2])
+dict(a=1).values().isdisjoint()
+dict(a=1).values().count(1)
+dict(a=1).values().index(1)
+dict(a=1).values() < dict(a=1, b=2).values()
+dict(a=1).keys() < dict(a=1, b=2).keys()
+python.list(python.reversed(dict(a=1, b=2).values()))
+dict(a=1).values()[0]
+python.bool(dict().values())
+python.str(dict(a=[1]).values())
+python.repr(dict(a=dict(b=2)).items())
 # --- where Python stops walking, so that what comes after is not hashed
 python.set([1]).intersection([1, []])
 python.set([1]).intersection([[], 1])
@@ -1988,6 +2002,340 @@ python.max(*[1, 2])
 python.dict(**dict(a=1))
 [*[1, 2]]
 (x := 1)
+(lambda *, x: x)(x=1)
+(lambda x, *, y: x + y)(1, y=2)
+[a for *a, b in [[1, 2, 3]]]
+[a for a, *b in [[1, 2, 3]]]
+(lambda x, /: x)(1)
+(lambda x, /, y: x + y)(1, y=2)
+(lambda x=1, /, y=2: x + y)(5)
+(lambda /: 1)()
+(lambda L: [[0 for L[0] in [5, 6]], L])([1, 2])
+(lambda d: [[0 for d['k'] in [5, 6]], d])(dict(a=1))
+(lambda d: [[0 for d.k in [5, 6]], d])(xacro.dotify(dict(a=1)))
+1if 1else 2
+1 if 1else 2
+0x1for x in [1]
+1or 2
+1and 2
+1in [1]
+1is 1
+1not in [2]
+[1for x in [1]]
+0b1and 1
+1.5if 1 else 2
+1.if 1 else 2
+1e5if 1 else 2
+0o7if 1 else 2
+1_0if 1 else 2
+dict(a=1).values().mapping
+dict(a=1).keys().mapping == dict(a=1)
+# --- int() with a base: the base is looked at before the value
+python.int(None, True)
+python.int('', 2**70)
+python.int('', -2**70)
+python.int(base=2)
+python.int('11', base=2)
+python.int('z', 36)
+python.int('1', 37)
+python.int('1', 1)
+python.int('1', -1)
+python.int('1', 0)
+python.int('0x1f', 0)
+python.int(1, 10)
+python.int(1.5, 10)
+python.int(None, 10)
+python.int('1', None)
+python.int('1', 2.0)
+python.int('1', '2')
+python.int('1', True)
+python.int('1', False)
+python.int([], 99)
+# --- str() by name, and with an encoding, which is for bytes
+python.str(object=5)
+python.str(object='a')
+python.str(object=None)
+python.str('a', 'utf-8')
+python.str('a', errors='strict')
+python.str(1, 'utf-8')
+python.str(1, errors='strict')
+python.str(encoding='utf-8')
+python.str(errors='x')
+python.str('a', encoding=1)
+python.str(encoding=1)
+python.str('a', 'utf-8', 'strict', 1)
+python.str(1, 2)
+# --- issubclass(): the first argument is looked at when a class is reached
+python.issubclass(None, ())
+python.issubclass(None, ((), ()))
+python.issubclass(None, (python.int,))
+python.issubclass(1, ((), python.int))
+python.issubclass(python.int, ())
+python.issubclass(python.int, (python.str, ()))
+python.issubclass(None, 5)
+python.issubclass(python.int, 5)
+python.issubclass(python.int, (python.int, 5))
+python.issubclass(python.int, (python.str, 5))
+python.issubclass(python.bool, (python.str, (python.float, python.int)))
+python.isinstance(1, (python.int, 5))
+python.isinstance(1, (python.str, 5))
+python.isinstance(1, ((), ()))
+# --- slices are ordered as the tuples of their three parts
+python.slice(1) < python.slice(2)
+python.slice(1) < python.slice(1)
+python.slice(1) <= python.slice(1)
+python.slice(1) >= python.slice(1)
+python.slice(1) > python.slice(0)
+python.slice(1, 2) < python.slice(1, 3)
+python.slice(1, 2, 3) < python.slice(1, 2, 4)
+python.slice(0, 5) < python.slice(1)
+python.slice(None) < python.slice(1)
+python.slice(None) <= python.slice(None)
+python.slice(None) < python.slice(None)
+python.slice('a') < python.slice('b')
+python.slice('a') < python.slice(1)
+python.slice(1) < 1
+python.slice(1) < (None, 1, None)
+(lambda s: [s <= s, s >= s, s < s, s > s])(python.slice(None))
+(lambda s: [s <= s, s < s])(python.slice([], python.dict()))
+python.sorted([python.slice(2), python.slice(1)])
+python.sorted([python.slice(1, 9), python.slice(1, 3), python.slice(0, 7)])
+python.min(python.slice(1), python.slice(1))
+python.max(python.slice(1, 2), python.slice(1, 3))
+python.slice(python.slice(1)) < python.slice(python.slice(2))
+# --- zip(strict=...)
+python.list(python.zip([1, 2], 'ab', strict=True))
+python.list(python.zip([1, 2], 'a', strict=True))
+python.list(python.zip([1], 'ab', strict=True))
+python.list(python.zip([1, 2], 'ab', 'x', strict=1))
+python.list(python.zip([1], 'ab', 'xyz', strict=1))
+python.list(python.zip([1, 2], 'a', 'xyz', strict=1))
+python.list(python.zip([1, 2], 'ab', 'xyz', strict=1))
+python.list(python.zip([], 'ab', strict=1))
+python.list(python.zip([1], [], [], strict=1))
+python.list(python.zip([1, 2], 'ab', 'x', strict=None))
+python.list(python.zip([1, 2], 'ab', 'x', strict=[]))
+python.list(python.zip([1, 2], 'a', strict='yes'))
+python.list(python.zip(strict=True))
+python.list(python.zip([1, 2], strict=True))
+python.list(python.zip([1, 2], 'ab', strict=False))
+python.list(python.zip([1, 2], 'ab', strictly=True))
+python.list(python.zip([1, 2], 5, strict=True))
+python.list(python.zip([1, 2], 'ab', strict=True, fill=1))
+# --- math.isclose() takes its two numbers by name as well
+math.isclose(1, b=0)
+math.isclose(a=1, b=1)
+math.isclose(b=1, a=1.0000000001)
+math.isclose(1, b=1.1, rel_tol=0.1)
+math.isclose(1, a=1)
+math.isclose(1, 1, b=1)
+math.isclose(a=1)
+math.isclose(b=1)
+math.isclose()
+math.isclose(1, b='x')
+math.isclose(1, 1, c=1)
+# --- what grows without end overflows, and the rest has a place it does not reach
+math.degrees(2**1023)
+math.degrees(1e308)
+math.degrees(-1e308)
+math.radians(1e308)
+math.degrees(math.inf)
+math.radians(math.nan)
+math.degrees('1')
+math.degrees(2**1024)
+math.atanh(1)
+math.atanh(-1)
+math.atanh(2)
+math.log1p(-1)
+math.log1p(-2)
+math.sinh(1000)
+math.sinh(-1000)
+math.cosh(1000)
+math.expm1(1000)
+math.exp(-1000)
+math.expm1(-1000)
+math.tanh(1000)
+math.asinh(1e308)
+math.acosh(0.5)
+math.asin(2)
+math.fabs(-math.inf)
+math.sin(math.inf)
+math.exp(math.inf)
+math.sinh(math.inf)
+math.atanh(math.nan)
+# --- a bitwise operator takes no float, however big the int beside it
+(2**1024) & 0.0
+0.0 | (2**1024)
+(2**1024) ^ 1.5
+(2**1024) << 0.0
+1.5 >> (2**1024)
+1 & 1.0
+1.0 | 1
+1 ^ 1.0
+1 << 1.0
+1.0 >> 1
+True & 1.0
+2.0 & 2.0
+(2**1024) + 0.0
+(2**1024) * 0.0
+(2**1024) < 0.0
+(2**1024) == 0.0
+# --- round() of a float to any number of places
+python.repr(round(0.0, -309))
+python.repr(round(-0.0, -309))
+python.repr(round(123.456, -400))
+python.repr(round(-123.456, -400))
+python.repr(round(123.456, -308))
+python.repr(round(1.7976931348623157e308, -308))
+python.repr(round(1.7976931348623157e308, -307))
+python.repr(round(-1.7976931348623157e308, -308))
+python.repr(round(9.5e307, -308))
+python.repr(round(4.5e307, -308))
+python.repr(round(5e307, -308))
+python.repr(round(5.5e307, -308))
+python.repr(round(1.5e308, -308))
+python.repr(round(2.5e-324, 323))
+python.repr(round(5e-324, 323))
+python.repr(round(5e-324, 324))
+python.repr(round(-5e-324, 323))
+python.repr(round(1e-323, 323))
+python.repr(round(1.5e-40, 40))
+python.repr(round(2.5e-40, 40))
+python.repr(round(1.23456789e-35, 40))
+python.repr(round(1.23456789e-35, 31))
+python.repr(round(1.23456789e-35, 43))
+python.repr(round(0.1, 31))
+python.repr(round(0.1, 400))
+python.repr(round(0.1, 2**70))
+python.repr(round(0.1, -2**70))
+python.repr(round(-0.1, -2**70))
+python.repr(round(1e22, -22))
+python.repr(round(5e22, -23))
+python.repr(round(1.5e23, -23))
+python.repr(round(2.5e23, -23))
+python.repr(round(123456.789, -2))
+python.repr(round(150.0, -2))
+python.repr(round(250.0, -2))
+python.repr(round(-250.0, -2))
+python.repr(round(-0.4, 0))
+python.repr(round(-0.0, 5))
+python.repr(round(2.675, 2))
+python.repr(round(1e300, -300))
+python.repr(round(5e299, -300))
+python.repr(round(5.000000000000001e299, -300))
+python.repr(round(math.inf, -400))
+python.repr(round(math.nan, 400))
+python.repr(round(1.5, None))
+python.repr(round(1e16 + 2, -1))
+python.repr(round(9007199254740993.0, -1))
+# --- % formatting: a range is one argument, and may be left unused
+'%s' % python.range(3)
+'%s %s' % python.range(2)
+'' % python.range(2)
+'%s' % python.range(0)
+'%d' % python.range(1)
+'%r' % python.range(1, 7, 2)
+'%(a)s' % python.range(2)
+'x' % python.range(0)
+'%s' % (python.range(2),)
+'%s %s' % (python.range(2), 1)
+'%%' % python.range(5)
+# --- a position in a list and a width are ints that fit, read before anything else
+(lambda L: [L.insert(2**70, None), L])([3, 1])
+(lambda L: [L.insert(-2**70, None), L])([3, 1])
+(lambda L: [L.insert(2**63 - 1, None), L])([3, 1])
+(lambda L: [L.insert(-2**63, None), L])([3, 1])
+(lambda L: [L.insert(2**63, None), L])([3, 1])
+(lambda L: [L.insert('a', None), L])([3, 1])
+(lambda L: [L.insert(1.0, None), L])([3, 1])
+(lambda L: [L.insert(None, None), L])([3, 1])
+(lambda L: [L.pop(2**70), L])([3, 1])
+(lambda L: [L.pop(-2**70), L])([3, 1])
+(lambda L: [L.pop(2**70), L])([])
+(lambda L: [L.pop(None), L])([])
+(lambda L: [L.pop('a'), L])([])
+(lambda L: [L.pop(5), L])([])
+(lambda L: [L.pop(2**63 - 1), L])([3, 1])
+'a'.ljust(2**70, None)
+'a'.rjust(2**70, None)
+'a'.center(2**70, None)
+'a'.ljust('x', None)
+'a'.ljust(3, None)
+'a'.rjust(3, 'xy')
+'a'.ljust(2**70)
+'a'.zfill(2**70)
+# --- a name that a comprehension binds is its own from the start
+(lambda x: [y for y in [1] for x in x])([1, 2])
+(lambda x: [x for y in [1] for x in x])([1, 2])
+(lambda x: [x for x in x])([1, 2])
+(lambda x: [x for x in x for x in [x, x]])([1, 2])
+(lambda x: [(x, y) for y in x for x in [y]])([1, 2])
+[x for x in [1] if x for y in [y]]
+[y for x in [1] for y in [y]]
+[y for x in [1] if y for y in [2]]
+(lambda y: [y for x in [1] if y for y in [2]])(5)
+(lambda y: [x for x in [y]])(5)
+(lambda y: [x for x in [1] for z in [y]])(5)
+(lambda y: [[y for y in [x]] for x in [y, y + 1]])(5)
+(lambda y: [(lambda: y)() for x in [1] for y in [x + 1]])(5)
+(lambda a, b: [a for (a, b) in [(b, a)]])(1, 2)
+(lambda a, b: [a for (a, b) in [(1, 2)] for c in [b]])(7, 8)
+(lambda a, b: [c for c in [b] for (a, b) in [(c, a)]])(7, 8)
+(lambda k: python.dict((k, v) for v in [1] for k in [k]))(3)
+(lambda k: python.list(k for v in [1] for k in [k]))(3)
+python.sum(q for q in [q])
+# --- an escape cut short is no string
+'\x'
+'\x4'
+'\x4g'
+'\u12'
+'\u123'
+'\U0001'
+'\U0010FFF'
+'\x41\u0041\U00000041'
+'a\x'
+'\x' + 'a'
+r'\x'
+'\\x'
+# --- names in any script, read as Python reads them
+(lambda größe: größe + 1)(2)
+[é for é in [1, 2]]
+(lambda π: π * 2)(3)
+(lambda 名前: 名前)(5)
+(lambda ｘ: x)(7)
+(lambda x: ｘ)(8)
+(lambda ℌ: H)(9)
+(lambda a·b: a·b)(1)
+(lambda ·a: 1)(1)
+(lambda x١: x١)(1)
+(lambda ١x: 1)(1)
+(lambda ℘: ℘)(4)
+(lambda ℮: ℮)(4)
+(lambda ª: a)(1)
+(lambda ǅ: ǅ)(1)
+(lambda ẞ: ẞ)(1)
+python.dict(é=1)
+python.dict(é=1)['é']
+python.dict(ﬁ=1)
+python.dict(ﬁ=1) == python.dict(fi=1)
+(lambda á: á)(1)
+'x'.üpper()
+math.π
+é
+1 × 2
+1 − 2
+½
+①
+(lambda x: x)(x·=1)
+''._＿class__
+(lambda 𝓐: A)(3)
+1 + 😀
+# --- a namespace is a dict of what it holds in xacro, and has no text here
+python.len(python.str(math)) > 100
+python.len('%s' % math) > 100
+python.len(python.repr([python])) > 100
+python.len(python.str(xacro)) > 10
+'' + python.str(math)[0]
 # --- names that xacro refuses, and constructs that are not expressions
 ().__class__
 (1).__add__(2)
@@ -2104,6 +2452,19 @@ True.is_integer()
 python.int('12').is_integer()
 (1).is_integer(1)
 [v.is_integer() for v in [1, 1.0, 1.5, True]]
+# --- a flag is anything that is true or false, where it had to be an int before
+python.sorted([3, 1, 2], reverse=None)
+python.sorted([3, 1, 2], reverse=1.5)
+python.sorted([3, 1, 2], reverse='a')
+python.sorted([3, 1, 2], reverse=[])
+(lambda L: [L.sort(reverse=None), L])([3, 1, 2])
+(lambda L: [L.sort(reverse='a'), L])([3, 1, 2])
+'a,b'.splitlines(None)
+'a,b'.splitlines(1.5)
+'a,b'.splitlines(2**70)
+'a\nb'.splitlines('x')
+'a\nb'.splitlines([])
+'a\nb'.splitlines(keepends=None)
 """
 
 # What Python 3.12 and 3.13 give, and 3.14 does not.
@@ -2137,6 +2498,97 @@ python.sum([1e16, 1, 1.0, 1, 1.0]) - 1e16
 """
 
 
+# White space, line breaks and comments: what stands between the tokens of an
+# expression. Each is a string of its own here, since a line of the lists
+# above cannot hold a line break. xacro strips an expression with
+# str.strip(), which knows more white space than Python's tokenizer does:
+# a no-break space is taken off the two ends and is an error in between.
+LAYOUT = [
+    "1 +\n1",
+    "1\n+ 1",
+    "1\n2",
+    "1\n 2",
+    "(1 +\n1)",
+    "[1,\n 2]",
+    "[1,\n\n\n 2]",
+    "python.dict(a=1,\n b=2)['b']",
+    "(\n1\n)",
+    "(1\n,\n2)",
+    "1 +\r1",
+    "(1 +\r1)",
+    "(1 +\r\n1)",
+    "1 + 1 # two",
+    "1 + 1 #",
+    "1#",
+    "1 # c\n+ 1",
+    "# c\n1 + 1",
+    "# c\n# d\n\n1 + 1",
+    "# c\n 1 + 1",
+    "#c\n\t1",
+    "#\n1",
+    "1 + 1\n# c",
+    "1 + 1\n  # c",
+    "1 + 1\n\n# c\n\n#d",
+    "1 + 1\n# c\n2",
+    "[1, # one\n 2]",
+    "[1, # one\r 2]",
+    "[1 # ]\n]",
+    "(1 # )",
+    "'#'",
+    "''#'",
+    "'a # b' # c",
+    "1 + \\\n1",
+    "1 + \\\r\n1",
+    "1 + \\\r1",
+    "1 + \\ \n1",
+    "1 + \\1",
+    "1 \\",
+    "1 \\\n",
+    "1 + \\\n\\\n1",
+    "1 + \\\n   1",
+    "[1, \\\n 2]",
+    "'a' \\\n 'b'",
+    "'a\\\nb'",
+    "'a\nb'",
+    "'a\rb'",
+    "'a\\\rb'",
+    "'a\\\r\nb'",
+    "# c\n\\\n 1",
+    "# c\n \\\n1",
+    "\\\n 1",
+    "\\\n1",
+    "# c\n\\\n\\\n 1",
+    "1 \\\n# c",
+    "1 \\\n\n2",
+    "(1 + \\\n# c\n 2)",
+    "1\t+\t1",
+    "1 +\u00a01",
+    "\u00a01 + 1",
+    "1 + 1\u00a0",
+    "\u20031 + 1\u2003",
+    "1 +\u20031",
+    "\ufeff1 + 1",
+    "1 + 1\ufeff",
+    "1 +\ufeff1",
+    "\u00851 + 1\u0085",
+    "1 +\u00851",
+    "\u20281 + 1\u2029",
+    "1 +\u20281",
+    "(1 +\u20281)",
+    "1 +\u200b1",
+    "'\u00a0'.strip() == ''",
+    "'a\u2003b'.split()",
+    "'\u00a0' + 'a' # \u00a0",
+    "1 #\u00e9\u00a0",
+    "(lambda a\u0301: \u00e1)(1)",
+    "(lambda \u00e1: a\u0301)(1)",
+    "(lambda a\u0301: a\u0301 + 1)(1)",
+    "  1 + 1  ",
+    "\n\n1 + 1\n\n",
+    "\t1 + 1\t",
+]
+
+
 def lines_of(text: str) -> list[str]:
     out = []
     for line in text.splitlines():
@@ -2150,7 +2602,8 @@ def lines_of(text: str) -> list[str]:
 
 
 def expressions() -> list[str]:
-    return lines_of(EXPRESSIONS)
+    assert len(LAYOUT) == len(set(LAYOUT))
+    return lines_of(EXPRESSIONS) + LAYOUT
 
 
 def evaluate(expr: str) -> dict[str, str]:

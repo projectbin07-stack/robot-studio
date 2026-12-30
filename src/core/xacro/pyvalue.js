@@ -689,6 +689,15 @@ function bracketed(v, count, open, close, body) {
 export const SET_ORDER =
   "the order of a set's items is not defined here: sort them first, as in python.sorted(s)";
 
+/**
+ * The message for a namespace where its text is wanted. In xacro math,
+ * python, xacro and the namespace of an include are dicts, which print
+ * every name they hold.
+ */
+const NAMESPACE_TEXT =
+  "a namespace (math, python, xacro or that of an include) as text is not supported: " +
+  "xacro prints every name it holds, as a dict";
+
 /** str() of a class, as Python prints it. */
 const CLASS_NAMES = new Map([
   ["YamlDictWrapper", "xacro.YamlDictWrapper"],
@@ -741,7 +750,7 @@ export function pyStr(v, inner = pyRepr) {
     return (
       v.text ?? (v.name === "<lambda>" ? "<function <lambda>>" : `<built-in function ${v.name}>`)
     );
-  if ("getAttr" in v) return `<${v.pyName}>`;
+  if ("getAttr" in v) throw new PyError("TypeError", NAMESPACE_TEXT);
   return `<DOM Element: ${v.name}>`;
 }
 
@@ -907,6 +916,16 @@ export function pyCompare(a, b, op) {
       for (let k = 0; k < Math.min(seqA.length, seqB.length); k++)
         if (!itemEq(seqA[k], seqB[k])) return pyCompare(seqA[k], seqB[k], op);
       return Math.sign(seqA.length - seqB.length);
+    });
+  }
+  if (a instanceof PySlice && b instanceof PySlice) {
+    // As the tuples of their three parts, and one slice is not before itself.
+    if (a === b) return 0;
+    const pa = [a.start, a.stop, a.step];
+    const pb = [b.start, b.stop, b.step];
+    return nested("in comparison", () => {
+      for (let k = 0; k < 3; k++) if (!itemEq(pa[k], pb[k])) return pyCompare(pa[k], pb[k], op);
+      return 0;
     });
   }
   const sa = asSet(a);
@@ -1338,6 +1357,9 @@ export function binary(op, a, b) {
           return small ? x ^ y : checkInt(x ^ y);
       }
     }
+    // No float goes with these, whatever the int beside it.
+    if (op === "<<" || op === ">>" || op === "&" || op === "|" || op === "^")
+      return unsupported(op, a, b);
     const fx = floatOf(x);
     const fy = floatOf(y);
     switch (op) {
@@ -1492,6 +1514,31 @@ export function fixedHalfEven(x, nd) {
 }
 
 /**
+ * Python's round(x, n) of a finite float, for any n: the float nearest to
+ * its exact decimal value rounded to n places, ties to even. A negative n
+ * rounds to tens, hundreds and so on, and what does not fit a float is
+ * the error Python has for it.
+ * @param {number} x
+ * @param {number} n
+ * @returns {number}
+ */
+export function roundFloat(x, n) {
+  if (x === 0 || !Number.isFinite(x)) return x;
+  const neg = x < 0;
+  const { digits, point } = exactDecimal(Math.abs(x));
+  // x is 0.DIGITS x 10^point, and point + n of those digits are kept.
+  const keep = point + n;
+  let size = 0;
+  if (keep >= 0) {
+    const r = roundDigits(digits, keep);
+    size = Number(`${(r.carry ? "1" : "") + r.digits || "0"}e${-n}`);
+    if (size === Infinity)
+      throw new PyError("OverflowError", "rounded value too large to represent");
+  }
+  return neg ? -size : size;
+}
+
+/**
  * The first p + 1 significant digits of a positive finite double, rounded
  * half to even, and its decimal exponent.
  * @param {number} x
@@ -1568,10 +1615,12 @@ export function asciiRepr(v) {
  * @param {PyValue} arg
  */
 function percentFormat(fmt, arg) {
-  const args = arg instanceof PyTuple ? arg.items : [arg];
+  const args = arg instanceof PyTuple && !(arg instanceof PyRange) ? arg.items : [arg];
   // CPython treats anything with item access, other than a tuple or a str,
-  // as a mapping: it may be used by key, and may be left unused.
-  const mapping = arg instanceof PyDict || Array.isArray(arg) ? arg : null;
+  // as a mapping: it may be used by key, and may be left unused. A range
+  // is one of them, and so one argument and not a tuple of them.
+  const mapping =
+    arg instanceof PyDict || Array.isArray(arg) || arg instanceof PyRange ? arg : null;
   let k = 0;
   // Once a value has been taken by key, none is left to take by position.
   let keyed = false;
@@ -1616,7 +1665,10 @@ function percentFormat(fmt, arg) {
       if (mapping === null) throw new PyError("TypeError", "format requires a mapping");
       if (depth > 0) throw new PyError("ValueError", "incomplete format key");
       if (!(mapping instanceof PyDict))
-        throw new PyError("TypeError", "list indices must be integers or slices, not str");
+        throw new PyError(
+          "TypeError",
+          `${Array.isArray(mapping) ? "list" : "range"} indices must be integers or slices, not str`,
+        );
       const key = fmt.slice(i + 1, j - 1);
       v = mapping.get(key);
       if (v === undefined) throw new PyError("KeyError", strRepr(key));

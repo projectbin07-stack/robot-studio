@@ -170,9 +170,29 @@ const PY_KEYWORDS = new Set(
   ),
 );
 
-/** @param {PyValue} name */
+/**
+ * A name Python takes for an identifier and reads as it is written:
+ * letters of any script, and none that Python would turn into another
+ * (it reads names in NFKC, and xacro wants the name it gets back to be
+ * the one it gave).
+ * @param {PyValue} name
+ */
 const isValidName = (name) =>
-  typeof name === "string" && /^[A-Za-z_][A-Za-z0-9_]*$/.test(name) && !PY_KEYWORDS.has(name);
+  typeof name === "string" &&
+  /^[\p{XID_Start}_]\p{XID_Continue}*$/u.test(name) &&
+  name.normalize("NFKC") === name &&
+  !PY_KEYWORDS.has(name);
+
+/**
+ * The message for a name or a value that an expression gave as something
+ * other than text, where xacro wants text: it takes the value as it is and
+ * stops on it later, with an error of Python's and none of its own.
+ * @param {string} what
+ * @param {PyValue} v
+ */
+const notText = (what, v) =>
+  `${what} is not text but of type ${typeName(v)}: the official xacro stops on it ` +
+  "(a Python error, and no message of its own). Make it text, as in ${str(...)}";
 
 const LEXER = /** @type {const} */ ([
   ["DOLLAR_DOLLAR_BRACE", /^\$\$+(\{|\()/],
@@ -698,7 +718,7 @@ class Processor {
       },
     };
     try {
-      return pyStr(evalExpression(expr, scope));
+      return pyStr(evalExpression(expr, scope, false));
     } catch (e) {
       if (e instanceof PyError)
         throw this.error(
@@ -834,6 +854,10 @@ class Processor {
       } else if (c.type === "cdata") {
         this.grow(0, c.value.length);
         out.push(c);
+      } else if (c.type === "pi") {
+        // A processing instruction is left as it is, ${...} in it and all.
+        this.grow(0, c.data.length);
+        out.push(c);
       } else if (c.value.includes("xacro:eval-comments")) {
         evalComments = !c.value.includes("xacro:eval-comments:off");
       } else {
@@ -903,8 +927,10 @@ class Processor {
       case "xacro:element": {
         const raw = el.attrs["xacro:name"];
         if (raw === undefined) throw this.error("xacro:element: missing attribute 'xacro:name'");
-        const name = pyStr(this.evalText(raw, symbols));
-        if (!name) throw this.error("xacro:element: empty name");
+        const name = this.evalText(raw, symbols);
+        // Whatever Python takes for false is no name; whatever else is not text stops xacro.
+        if (!truthy(name)) throw this.error("xacro:element: empty name");
+        if (typeof name !== "string") throw this.error(notText("xacro:element: the name", name));
         delete el.attrs["xacro:name"];
         el.name = name;
         // It is processed again under its new name.
@@ -913,8 +939,17 @@ class Processor {
       }
       case "xacro:attribute": {
         const raw = /** @type {string[]} */ (this.checkAttrs(el, ["name", "value"], []));
-        const [name, value] = raw.map((a) => pyStr(this.evalText(a, symbols)));
-        if (!name) throw this.error("xacro:attribute: empty name");
+        const [name, given] = raw.map((a) => this.evalText(a, symbols));
+        if (!truthy(name)) throw this.error("xacro:attribute: empty name");
+        if (typeof name !== "string") throw this.error(notText("xacro:attribute: the name", name));
+        // xacro keeps the value as the expression gave it, and Python's
+        // writer has its own way with what is not text: nothing is written
+        // for what it takes for false (0, None, an empty list), and it
+        // stops on anything else.
+        let value = "";
+        if (typeof given === "string") value = given;
+        else if (truthy(given))
+          throw this.error(notText(`xacro:attribute: the value of '${name}'`, given));
         this.grow(0, value.length);
         setAttr(parent.attrs, name, value);
         return;
@@ -1007,6 +1042,12 @@ class Processor {
     /** @type {Macro} */
     const macro = { body: el, name, params: [], defaults: new Map(), size: nodeCount(el) };
     let params = rawParams ?? "";
+    // xacro reads parameters for as long as any text is left, and finds none in white space.
+    if (params !== "" && params.trim() === "")
+      throw this.error(
+        `xacro:macro ${name}: params holds white space and no parameter: the official xacro stops on it ` +
+          "(IndexError: list index out of range). Leave params out",
+      );
     while (params.trim() !== "") {
       const [param, value, rest] = parseMacroArg(params);
       macro.params.push(param);
@@ -1102,6 +1143,8 @@ class Processor {
       const d = m.defaults.get(param);
       if (!d) continue;
       const [forward, dflt] = d;
+      // "a:=" with nothing behind it gives no default, as in xacro.
+      if (forward === null && dflt === null) continue;
       ss.set(param, this.defaultArg(forward, dflt, symbols), false);
       params.splice(params.indexOf(param), 1);
     }
@@ -1243,7 +1286,8 @@ class Processor {
       messages: this.messages,
       files: this.files,
       args: Object.fromEntries(this.args),
-      steps: LIMITS.document - workLeft(),
+      // A constant in an expression is a part of a step.
+      steps: Math.ceil(LIMITS.document - workLeft()),
     };
     return result;
   }

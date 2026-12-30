@@ -481,7 +481,7 @@ test("xacro:element, xacro:attribute, targetNamespace, comments and text", () =>
   <!-- documents the property, removed with it -->
   <xacro:property name="m" value="1"/>
   <!-- kept -->
-  <xacro:element xacro:name="tag\${n}" a="1"><xacro:attribute name="b" value="\${n * 2}"/><![CDATA[\${raw}]]></xacro:element>
+  <xacro:element xacro:name="tag\${n}" a="1"><xacro:attribute name="b" value="\${str(n * 2)}"/><![CDATA[\${raw}]]></xacro:element>
   <!-- xacro:eval-comments -->
   <!-- n=\${n} -->
   <t>n is \${n}</t>`);
@@ -494,6 +494,41 @@ test("xacro:element, xacro:attribute, targetNamespace, comments and text", () =>
   fails(() => expand(`<xacro:element a="1"/>`), /missing attribute 'xacro:name'/);
   fails(() => expand(`<xacro:element xacro:name=""/>`), /empty name/);
   fails(() => expand(`<xacro:attribute name="" value="1"/>`), /empty name/);
+  // xacro takes a name and a value as the expression gives them. What
+  // Python takes for false is no name, and anything else that is not text
+  // stops the official xacro with an error of Python's.
+  for (const name of ["${0}", "${None}", "${[]}", "${()}", "${0.0}", "${1 > 2}", "${''}"]) {
+    fails(() => expand(`<a><xacro:attribute name="${name}" value="1"/></a>`), /empty name/);
+    fails(() => expand(`<xacro:element xacro:name="${name}"/>`), /xacro:element: empty name/);
+  }
+  for (const [name, type] of [
+    ["${1}", "int"],
+    ["${1 > 0}", "bool"],
+    ["${1.5}", "float"],
+    ["${[1]}", "list"],
+    ["${lambda: 1}", "function"],
+  ]) {
+    fails(
+      () => expand(`<a><xacro:attribute name="${name}" value="1"/></a>`),
+      new RegExp(
+        `xacro:attribute: the name is not text but of type ${type}: the official xacro stops`,
+      ),
+    );
+    fails(
+      () => expand(`<xacro:element xacro:name="${name}"/>`),
+      new RegExp(`xacro:element: the name is not text but of type ${type}`),
+    );
+  }
+  // A value that is not text: nothing is written for what is false, and the rest is an error.
+  for (const value of ["${0}", "${None}", "${[]}", "${1 > 2}", "${0.0}", ""])
+    assert.match(expand(`<a><xacro:attribute name="k" value="${value}"/></a>`), /<a k=""\/>/);
+  for (const value of ["${1}", "${1.5}", "${True}", "${[1, 2]}", "${math.pi}", "${lambda: 1}"])
+    fails(
+      () => expand(`<a><xacro:attribute name="k" value="${value}"/></a>`),
+      /xacro:attribute: the value of 'k' is not text but of type \w+: the official xacro stops on it .* Make it text, as in \$\{str\(\.\.\.\)\}/,
+    );
+  assert.match(expand(`<a><xacro:attribute name="k" value="\${1} m"/></a>`), /<a k="1 m"\/>/);
+  assert.match(expand(`<a><xacro:attribute name="k" value="\${str(1.5)}"/></a>`), /<a k="1.5"\/>/);
   const ns = expandXacro(
     "/a.xacro",
     memFs({
@@ -501,6 +536,70 @@ test("xacro:element, xacro:attribute, targetNamespace, comments and text", () =>
     }),
   );
   assert.deepEqual(ns.root.attrs, { "xmlns:extra": "urn:e", xmlns: "urn:x" });
+});
+
+test("macro parameters, names in any script and the white space of $(eval ...)", () => {
+  /** @param {string} params @param {string} [call] */
+  const m = (params, call = "<xacro:m/>") =>
+    expand(`<xacro:macro name="m" params="${params}"><b v="\${a}"/></xacro:macro>${call}`);
+  // "a:=" with nothing behind it is no default: the parameter must be given.
+  fails(() => m("a:="), /Undefined parameters \[a\] in call of macro m/);
+  fails(() => m("a:= "), /Undefined parameters \[a\] in call of macro m/);
+  assert.match(m("a:=", `<xacro:m a="7"/>`), /<b v="7"\/>/);
+  assert.match(m("a:==1"), /<b v="=1"\/>/);
+  assert.match(m("a:=1 a:=2"), /<b v="2"\/>/);
+  assert.match(m(" a ", `<xacro:m a="1"/>`), /<b v="1"\/>/);
+  // White space and nothing else: the official xacro stops on it with an error of Python's.
+  for (const params of [" ", "   ", "&#9;", "&#10;"])
+    fails(
+      () => m(params),
+      /xacro:macro m: params holds white space and no parameter: the official xacro stops on it \(IndexError: list index out of range\)\. Leave params out/,
+    );
+  assert.match(expand(`<xacro:macro name="m" params=""><b/></xacro:macro><xacro:m/>`), /<b\/>/);
+
+  // A property, a parameter and an argument have a name in any script.
+  /** @param {string} name */
+  const p = (name) => expand(`<xacro:property name="${name}" value="3"/><b v="\${${name} * 2}"/>`);
+  for (const name of ["gr\u00f6\u00dfe", "\u03c0", "\u540d\u524d", "x\u00b7", "_", "match"])
+    assert.match(p(name), /<b v="6"\/>/, name);
+  assert.match(
+    expand(
+      `<xacro:macro name="m" params="\u00e9"><b v="\${\u00e9}"/></xacro:macro><xacro:m \u00e9="4"/>`,
+    ),
+    /<b v="4"\/>/,
+  );
+  assert.match(
+    expand(`<xacro:arg name="gr\u00f6\u00dfe" default="2"/><b v="$(arg gr\u00f6\u00dfe)"/>`),
+    /<b v="2"\/>/,
+  );
+  // Python reads a name in NFKC, so one that it would read as another is none:
+  // a full-width x, a ligature, the feminine ordinal. Nor is a keyword.
+  for (const name of ["\uff58", "\ufb01", "\u00aa", "\u00b7x", "a b", " a", "a\u00a0", "None"])
+    fails(
+      () => expand(`<xacro:property name="${name}" value="3"/>`),
+      /Property names must be valid python identifiers/,
+    );
+  for (const name of ["async", "await", "lambda", "True"])
+    fails(
+      () => expand(`<xacro:property name="${name}" value="3"/>`),
+      /Property names must be valid python identifiers/,
+    );
+
+  // $(eval ...) goes to Python's eval(), which skips the spaces and the tabs
+  // in front and nothing else. ${...} is stripped as str.strip() does it.
+  assert.match(expand(`<b v="$(eval    1 + 1  )"/>`), /<b v="2"\/>/);
+  assert.match(expand(`<b v="$(eval &#9;1 + 1&#9;)"/>`), /<b v="2"\/>/);
+  assert.match(expand(`<b v="$(eval &#10;1 + 1&#10;)"/>`), /<b v="2"\/>/);
+  assert.match(expand(`<b v="$(eval 1 + 1 # two)"/>`), /<b v="2"\/>/);
+  fails(() => expand(`<b v="$(eval &#10; 1 + 1)"/>`), /IndentationError: unexpected indent/);
+  fails(() => expand(`<b v="$(eval 1 +&#10;1)"/>`), /SyntaxError: invalid syntax/);
+  fails(
+    () => expand(`<b v="$(eval \u00a01 + 1)"/>`),
+    /SyntaxError: invalid non-printable character U\+00A0/,
+  );
+  assert.match(expand(`<b v="\${\u00a0 1 + 1 \u2003}"/>`), /<b v="2"\/>/);
+  assert.match(expand(`<b v="\${&#10; 1 + 1&#10;}"/>`), /<b v="2"\/>/);
+  fails(() => expand(`<b v="\${1 +\u00a01}"/>`), /invalid non-printable character U\+00A0/);
 });
 
 test("serialisation follows xacro's pretty printer, conversion keeps lines and files", () => {
@@ -565,7 +664,12 @@ test("the document reader: syntax errors with positions, normalisation, entities
     '﻿<?xml version="1.0"?>\r\n<!DOCTYPE robot>\r\n<a v="x\ty\nz" w="&#65;&#x42;&lt;"><?pi skip?>t&gt;</a>\r\n<!-- trailing -->',
   );
   assert.deepEqual(el.attrs, { v: "x y z", w: "AB<" });
-  assert.deepEqual(el.children, [{ type: "text", value: "t>" }]);
+  assert.deepEqual(el.children, [
+    { type: "pi", target: "pi", data: "skip" },
+    { type: "text", value: "t>" },
+  ]);
+  assert.deepEqual(el.prolog, [{ type: "doctype", name: "robot", publicId: "", systemId: "" }]);
+  assert.deepEqual(el.epilog, [{ type: "comment", value: " trailing " }]);
   const copy = cloneNode(el);
   copy.attrs.v = "changed";
   assert.equal(el.attrs.v, "x y z");

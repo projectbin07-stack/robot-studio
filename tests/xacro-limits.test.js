@@ -519,6 +519,100 @@ test("work that takes time is counted, whatever does it", () => {
   );
 });
 
+test("what is wide is counted by its width", () => {
+  // A list of a hundred thousand constants, a lambda with fifty thousand
+  // parameters, a name of a million characters: each was one step, or none,
+  // however long it took, so that a loop of them ran for seconds inside the
+  // limit. The steps of one more turn of a loop are counted here.
+  /** @param {(turns: number) => string} make */
+  const perTurn = (make) => {
+    /** @param {number} turns */
+    const of = (turns) =>
+      steps(`<a v="\${${make(turns).replace(/&/g, "&amp;").replace(/</g, "&lt;")}}"/>`);
+    return (of(101) - of(1)) / 100;
+  };
+  /** @param {number} n @returns {string[]} */
+  const names = (n) => Array.from({ length: n }, (_, i) => `a${i}`);
+  const ones = "1,".repeat(1000);
+  const plain = perTurn((k) => `python.len([[1] for i in python.range(${k})])`);
+  assert.ok(plain < 5, String(plain));
+  // a thousand constants in a list, a tuple, the arguments of a call and a chain
+  assert.ok(perTurn((k) => `python.len([[${ones}] for i in python.range(${k})])`) > 240);
+  assert.ok(perTurn((k) => `python.len([(${ones}) for i in python.range(${k})])`) > 240);
+  assert.ok(perTurn((k) => `python.len([python.max(${ones}) for i in python.range(${k})])`) > 700);
+  assert.ok(
+    perTurn((k) => `python.len([${"1 and ".repeat(1000)}1 for i in python.range(${k})])`) > 240,
+  );
+  assert.ok(
+    perTurn((k) => `python.len([${"1 <= ".repeat(1000)}1 for i in python.range(${k})])`) > 240,
+  );
+  // a lambda with a thousand parameters: each call binds every one of them
+  const defaults = names(1000)
+    .map((n) => `${n}=0`)
+    .join(",");
+  assert.ok(
+    perTurn((k) => `python.len([(lambda ${defaults}: 1)() for i in python.range(${k})])`) > 700,
+  );
+  assert.ok(
+    perTurn(
+      (k) => `python.len([(lambda ${names(1000)}: 1)(${ones}) for i in python.range(${k})])`,
+    ) > 700,
+  );
+  // a thousand names that each turn of a comprehension unpacks into
+  assert.ok(
+    perTurn((k) => `python.len([0 for (${names(1000)}) in [python.range(1000)] * ${k}])`) > 700,
+  );
+  // a name of a hundred thousand characters, looked up and given by name
+  const long = "n".repeat(100000);
+  assert.ok(
+    perTurn((k) => `python.len((lambda ${long}: [${long} for i in python.range(${k})])(1))`) > 45,
+  );
+  assert.ok(
+    perTurn(
+      (k) =>
+        `python.len((lambda f: [f(${long}=1) for i in python.range(${k})])(lambda ${long}: 1))`,
+    ) > 45,
+  );
+  // The steps of a document are a whole number, whatever fractions made them up.
+  assert.ok(Number.isInteger(steps(`<a v="\${[1, 2, 3]}"/>`)));
+  assert.ok(steps(`<a v="\${[1, 2, 3]}"/>`) > steps(`<a v="\${1}"/>`));
+  // So a loop over something wide meets the limit, where it ran on before.
+  refuses(
+    `[(lambda ${names(20000)
+      .map((n) => `${n}=0`)
+      .join(",")}: 1)() for i in python.range(100000)]`,
+    /MemoryError: the expression does too much work/,
+  );
+});
+
+test("an expression with many parameters or arguments by name is read in one pass", () => {
+  // Each new parameter of a lambda, and each argument given by name, was
+  // looked for among all those before it: 100,000 of them took half a
+  // minute to read, which no limit counted. What they are checked for is
+  // still found, at the far end as well.
+  /** @param {number} n @returns {string[]} */
+  const names = (n) => Array.from({ length: n }, (_, i) => `a${i}`);
+  const wide = names(40000);
+  const started = performance.now();
+  assert.equal(py(`(lambda ${wide.map((n) => `${n}=0`).join(",")}: a39999)()`), "0");
+  assert.equal(py(`python.len(dict(${wide.map((n) => `${n}=1`).join(",")}))`), "40000");
+  assert.equal(
+    py(`(lambda ${wide.join(",")}: a0 + a39999)(${wide.map((n) => `${n}=1`).join(",")})`),
+    "2",
+  );
+  refuses(`lambda ${wide.join(",")}, a0: 1`, /duplicate argument 'a0' in function definition/);
+  refuses(`lambda ${wide.map((n) => `${n}=0`).join(",")}, z: 1`, /non-default argument follows/);
+  refuses(`dict(${wide.map((n) => `${n}=1`).join(",")}, a0=2)`, /keyword argument repeated: a0/);
+  refuses(
+    `(lambda ${wide.join(",")}: 1)(${wide.map((n) => `${n}=1`).join(",")}, zz=1)`,
+    /got an unexpected keyword argument 'zz'/,
+  );
+  // Seven expressions of some half a megabyte each: about a second where
+  // each is read once, and most of a minute where each name is looked for in a list.
+  const took = performance.now() - started;
+  assert.ok(took < 20000, `${Math.round(took)} ms`);
+});
+
 test("the engine's own 'too deep' and 'too big' become errors of the document", () => {
   const deep = hostError(new RangeError("Maximum call stack size exceeded"));
   assert.ok(deep instanceof PyError);

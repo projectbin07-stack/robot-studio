@@ -34,7 +34,7 @@ import {
   binary,
   checkInt,
   endWork,
-  fixedHalfEven,
+  roundFloat,
   floatRepr,
   formatValue,
   hostError,
@@ -536,7 +536,7 @@ function isSubclass(a, b) {
 /**
  * isinstance() and issubclass(): the second argument is a class or a tuple
  * of them, tuples inside tuples included.
- * @param {PyClass} c
+ * @param {PyValue} c the class of the value for isinstance(), anything for issubclass()
  * @param {PyValue} spec
  * @param {string} fname
  * @returns {boolean}
@@ -544,6 +544,8 @@ function isSubclass(a, b) {
 function matchesClass(c, spec, fname) {
   if (spec instanceof PyTuple && !(spec instanceof PyRange))
     return spec.items.some((s) => matchesClass(c, s, fname));
+  // An empty tuple holds nothing to be a subclass of, whatever is asked about.
+  if (!(c instanceof PyClass)) throw new PyError("TypeError", "issubclass() arg 1 must be a class");
   if (!(spec instanceof PyClass))
     throw new PyError(
       "TypeError",
@@ -614,14 +616,21 @@ function pyHash(v) {
   );
 }
 
-/** @param {string} name @param {(x: number) => number} f */
-const mathFloat = (name, f) =>
+/**
+ * A function of math that takes one float. No result that is not finite
+ * comes of a finite argument: one that grows without end overflows, and
+ * the others (atanh at 1, log1p at -1) are outside their domain there.
+ * @param {string} name @param {(x: number) => number} f @param {boolean} [grows]
+ */
+const mathFloat = (name, f, grows = false) =>
   fn(name, 1, 1, (x) => {
     const v = asFloat(x, name);
     const r = f(v);
     if (Number.isNaN(r) && !Number.isNaN(v)) throw new PyError("ValueError", "math domain error");
     if (!Number.isFinite(r) && Number.isFinite(v))
-      throw new PyError("OverflowError", "math range error");
+      throw grows
+        ? new PyError("OverflowError", "math range error")
+        : new PyError("ValueError", "math domain error");
     return r;
   });
 
@@ -738,14 +747,13 @@ function pyRound(x, nd) {
     return qq * m;
   }
   if (!Number.isFinite(x)) return x;
-  if (places > 400n) return x;
-  if (places < -400n) return x < 0 || Object.is(x, -0) ? -0 : 0;
+  // CPython's two bounds: no float has a digit after the 323rd place, and
+  // none is as big as half of 10 to the 309th.
+  if (places > 323n) return x;
+  if (places < -308n) return x < 0 || Object.is(x, -0) ? -0 : 0;
   // The float is written out exactly, to round the digits as Python does.
   spend(24);
-  const n = Number(places);
-  if (n >= 0) return n > 30 ? x : Number(fixedHalfEven(x, n));
-  const m = 10 ** -n;
-  return Number(fixedHalfEven(x / m, 0)) * m;
+  return roundFloat(x, Number(places));
 }
 
 /** @param {PyValue[]} args */
@@ -908,11 +916,20 @@ simpleClass(
   0,
   2,
   (x, base) => {
-    if (x === undefined) return 0n;
-    if (typeof x === "string")
-      return parseIntStrict(x, base === undefined ? 10 : asSize(base, "int"));
-    if (base !== undefined)
-      throw new PyError("TypeError", "int() can't convert non-string with explicit base");
+    if (x === undefined) {
+      if (base !== undefined) throw new PyError("TypeError", "int() missing string argument");
+      return 0n;
+    }
+    if (base !== undefined) {
+      // The base is looked at first, and one beyond any int is only out of range.
+      const b = asInt(base, "int");
+      if ((b !== 0n && b < 2n) || b > 36n)
+        throw new PyError("ValueError", "int() base must be >= 2 and <= 36, or 0");
+      if (typeof x !== "string")
+        throw new PyError("TypeError", "int() can't convert non-string with explicit base");
+      return parseIntStrict(x, Number(b));
+    }
+    if (typeof x === "string") return parseIntStrict(x, 10);
     if (typeof x === "number") return floatToInt(x);
     if (typeof x === "bigint" || typeof x === "boolean") return asInt(x, "int");
     throw new PyError(
@@ -932,7 +949,29 @@ simpleClass("float", 0, 1, (x) => {
     );
   return toFloat(x);
 });
-simpleClass("str", 0, 1, (x) => (x === undefined ? "" : pyStr(x)));
+simpleClass(
+  "str",
+  0,
+  3,
+  (x, encoding, errors) => {
+    for (const [what, v] of /** @type {[string, PyValue | undefined][]} */ ([
+      ["encoding", encoding],
+      ["errors", errors],
+    ]))
+      if (v !== undefined && typeof v !== "string")
+        throw new PyError("TypeError", `str() argument '${what}' must be str, not ${typeName(v)}`);
+    if (x === undefined) return "";
+    if (encoding === undefined && errors === undefined) return pyStr(x);
+    // An encoding is for bytes, which an expression cannot make.
+    throw new PyError(
+      "TypeError",
+      typeof x === "string"
+        ? "decoding str is not supported"
+        : `decoding to str: need a bytes-like object, ${typeName(x)} found`,
+    );
+  },
+  ["object", "encoding", "errors"],
+);
 simpleClass("bool", 0, 1, (x) => (x === undefined ? false : truthy(x)));
 simpleClass("list", 0, 1, (x) => (x === undefined ? [] : iterate(x)));
 simpleClass("tuple", 0, 1, (x) =>
@@ -1010,11 +1049,24 @@ simpleClass("filter", 2, 2, (f, it) => {
   return out;
 });
 klass("zip", (args, kwargs) => {
-  if (kwargs.size > 0)
-    throw new PyError("TypeError", "zip() with keyword arguments is not supported");
+  for (const k of kwargs.keys())
+    if (k !== "strict")
+      throw new PyError("TypeError", `zip() got an unexpected keyword argument '${k}'`);
+  const strict = truthy(kwargs.get("strict") ?? false);
   const lists = args.map(iterate);
   const n = lists.length === 0 ? 0 : Math.min(...lists.map((l) => l.length));
   spend(n);
+  if (strict) {
+    // Python finds out at the first argument that ends: the ones after it
+    // are too long if it is the first, and it is too short if it is not.
+    const ended = lists.findIndex((l) => l.length === n);
+    const at = ended > 0 ? ended : lists.findIndex((l) => l.length > n);
+    if (at > 0)
+      throw new PyError(
+        "ValueError",
+        `zip() argument ${at + 1} is ${ended > 0 ? "shorter" : "longer"} than argument${at === 1 ? " " : "s 1-"}${at}`,
+      );
+  }
   return Array.from({ length: n }, (_, k) => new PyTuple(lists.map((l) => l[k])));
 });
 simpleClass(
@@ -1166,11 +1218,7 @@ PYTHON.set(
 );
 PYTHON.set(
   "issubclass",
-  fn("issubclass", 2, 2, (c, spec) => {
-    if (!(c instanceof PyClass))
-      throw new PyError("TypeError", "issubclass() arg 1 must be a class");
-    return matchesClass(c, spec, "issubclass");
-  }),
+  fn("issubclass", 2, 2, (c, spec) => matchesClass(c, spec, "issubclass")),
 );
 PYTHON.set(
   "hash",
@@ -1209,10 +1257,17 @@ for (const [name, f] of /** @type {[string, (x: number) => number][]} */ ([
   ["expm1", Math.expm1],
   ["log1p", Math.log1p],
   ["fabs", Math.abs],
-  ["degrees", (x) => x * (180 / Math.PI)],
-  ["radians", (x) => x * (Math.PI / 180)],
 ]))
-  MATH.set(name, mathFloat(name, f));
+  MATH.set(name, mathFloat(name, f, ["sinh", "cosh", "exp", "expm1"].includes(name)));
+// These two multiply and check nothing: a big angle is inf.
+MATH.set(
+  "degrees",
+  fn("degrees", 1, 1, (x) => asFloat(x, "degrees") * (180 / Math.PI)),
+);
+MATH.set(
+  "radians",
+  fn("radians", 1, 1, (x) => asFloat(x, "radians") * (Math.PI / 180)),
+);
 MATH.set("floor", mathToInt("floor", Math.floor));
 MATH.set("ceil", mathToInt("ceil", Math.ceil));
 MATH.set("trunc", mathToInt("trunc", Math.trunc));
@@ -1317,15 +1372,33 @@ MATH.set(
 MATH.set(
   "isclose",
   new PyFunction("isclose", (args, kw) => {
-    if (args.length !== 2)
+    if (args.length > 2)
       throw new PyError(
         "TypeError",
         `isclose() takes exactly 2 positional arguments (${args.length} given)`,
       );
     for (const k of kw.keys())
-      if (k !== "rel_tol" && k !== "abs_tol")
+      if (k !== "a" && k !== "b" && k !== "rel_tol" && k !== "abs_tol")
         throw new PyError("TypeError", `isclose() got an unexpected keyword argument '${k}'`);
-    const [a, c] = args.map((v) => asFloat(v, "isclose"));
+    // The two numbers may be given by name as well.
+    const both = ["a", "b"].map((name, at) => {
+      const named = kw.get(name);
+      if (at < args.length) {
+        if (named !== undefined)
+          throw new PyError(
+            "TypeError",
+            `argument for isclose() given by name ('${name}') and position (${at + 1})`,
+          );
+        return args[at];
+      }
+      if (named === undefined)
+        throw new PyError(
+          "TypeError",
+          `isclose() missing required argument '${name}' (pos ${at + 1})`,
+        );
+      return named;
+    });
+    const [a, c] = both.map((v) => asFloat(v, "isclose"));
     const rel = kw.has("rel_tol")
       ? asFloat(/** @type {PyValue} */ (kw.get("rel_tol")), "isclose")
       : 1e-9;
@@ -1488,7 +1561,8 @@ function methodsOf(v) {
   if (v instanceof PyTuple) return METHODS.tuple;
   if (v instanceof PyDict) return METHODS.dict;
   if (v instanceof PySet) return v.frozen ? METHODS.frozenset : METHODS.set;
-  if (v instanceof PyView) return METHODS.view;
+  // The values of a dict are no set, and have no method at all.
+  if (v instanceof PyView) return v.kind === "dict_values" ? undefined : METHODS.view;
   return undefined;
 }
 
@@ -1996,20 +2070,14 @@ function strFormat(template, args, named) {
     const sign = s[0] === "+" || s[0] === "-" ? s[0] : "";
     return sign + "0".repeat(padding(s, asSize(w, "zfill"))) + s.slice(sign.length);
   });
-  def(
-    S,
-    "rjust",
-    1,
-    2,
-    (/** @type {string} */ s, w, f) => fill(f).repeat(padding(s, asSize(w, "rjust"))) + s,
-  );
-  def(
-    S,
-    "ljust",
-    1,
-    2,
-    (/** @type {string} */ s, w, f) => s + fill(f).repeat(padding(s, asSize(w, "ljust"))),
-  );
+  def(S, "rjust", 1, 2, (/** @type {string} */ s, w, f) => {
+    const pad = padding(s, asSize(w, "rjust"));
+    return fill(f).repeat(pad) + s;
+  });
+  def(S, "ljust", 1, 2, (/** @type {string} */ s, w, f) => {
+    const pad = padding(s, asSize(w, "ljust"));
+    return s + fill(f).repeat(pad);
+  });
   def(S, "center", 1, 2, (/** @type {string} */ s, w, f) => {
     const width = asSize(w, "center");
     const pad = padding(s, width);
@@ -2232,13 +2300,14 @@ function strFormat(template, args, named) {
     return null;
   });
   def(L, "insert", 2, 2, (/** @type {PyValue[]} */ self, i, x) => {
+    const at = asSize(i, "insert");
     itemCount(self.length + 1);
-    self.splice(clamp(i, self.length, 0), 0, x);
+    self.splice(clamp(BigInt(at), self.length, 0), 0, x);
     return null;
   });
   def(L, "pop", 0, 1, (/** @type {PyValue[]} */ self, i) => {
+    let k = i === undefined ? -1n : BigInt(asSize(i, "pop"));
     if (self.length === 0) throw new PyError("IndexError", "pop from empty list");
-    let k = i === undefined ? -1n : asInt(i, "pop");
     if (k < 0n) k += BigInt(self.length);
     if (k < 0n || k >= BigInt(self.length))
       throw new PyError("IndexError", "pop index out of range");
@@ -2333,8 +2402,6 @@ function strFormat(template, args, named) {
   });
 
   def(METHODS.view, "isdisjoint", 1, 1, (/** @type {PyView} */ self, other) => {
-    if (self.kind === "dict_values")
-      throw new PyError("AttributeError", "'dict_values' object has no attribute 'isdisjoint'");
     // Python walks the other one, or this one when the other is a longer set
     // or view: which is walked decides whether an item must be hashed.
     if (other instanceof PySet && other.map.size > self.dict.map.size)
@@ -2504,6 +2571,29 @@ const isIterable = (v) =>
   v instanceof PyView;
 
 /**
+ * The names that the "for" clauses of a comprehension bind. Found once for
+ * a node: a comprehension inside a loop runs again and again.
+ * @type {WeakMap<Node, Set<string>>}
+ */
+const OWN_NAMES = new WeakMap();
+
+/** @param {Extract<Node, { k: "comp" }>} node */
+function ownNames(node) {
+  let own = OWN_NAMES.get(node);
+  if (own === undefined) {
+    own = new Set();
+    /** @type {import("./pyexpr.js").Target[]} */
+    const todo = node.clauses.map((c) => c.target);
+    for (let t = todo.pop(); t !== undefined; t = todo.pop()) {
+      if (typeof t === "string") own.add(t);
+      else for (const part of t) todo.push(part);
+    }
+    OWN_NAMES.set(node, own);
+  }
+  return own;
+}
+
+/**
  * Binds a comprehension's names to one item, unpacking like Python.
  * @param {import("./pyexpr.js").Target} target
  * @param {PyValue} item
@@ -2525,6 +2615,8 @@ function bind(target, item, vars) {
     );
   if (items.length > target.length)
     throw new PyError("ValueError", `too many values to unpack (expected ${target.length})`);
+  // Each name bound is work, of which a loop may do much while it counts one step.
+  spend(target.length >> 1);
   target.forEach((t, i) => bind(t, items[i], vars));
 }
 
@@ -2540,7 +2632,12 @@ const isPostfix = (n) => n.k === "attr" || n.k === "sub" || n.k === "slice" || n
  * @returns {PyValue}
  */
 export function evaluate(node, scope) {
-  if (node.k === "const") return node.v;
+  if (node.k === "const") {
+    // A constant is little work, but a list of a hundred thousand of them
+    // that a loop builds again and again is much: four make a step.
+    spend(0.25);
+    return node.v;
+  }
   spend();
   if (level >= LIMITS.nesting)
     throw new PyError("RecursionError", "maximum recursion depth exceeded");
@@ -2549,6 +2646,8 @@ export function evaluate(node, scope) {
     switch (node.k) {
       case "name": {
         checkName(node.id);
+        // To find a name is to compare it, which takes as long as the name is.
+        if (node.id.length > 2047) spend(node.id.length >> 11);
         const v = scope.lookup(node.id);
         if (v === NOT_FOUND) throw new PyError("NameError", `name '${node.id}' is not defined`);
         return v;
@@ -2653,11 +2752,20 @@ function comprehension(node, scope) {
   // evaluated outside it, as in Python.
   /** @type {Map<string, PyValue>} */
   const vars = new Map();
+  // Every name a "for" binds belongs to the comprehension from its start:
+  // read before it has a value, it is not the name of the same spelling outside.
+  const own = ownNames(node);
   /** @type {Scope} */
   const inner = {
     lookup: (name) => {
       const v = vars.get(name);
-      return v === undefined ? scope.lookup(name) : v;
+      if (v !== undefined) return v;
+      if (own.has(name))
+        throw new PyError(
+          "UnboundLocalError",
+          `cannot access local variable '${name}' where it is not associated with a value`,
+        );
+      return scope.lookup(name);
     },
   };
   /** @type {PyValue[]} */
@@ -2696,6 +2804,8 @@ function lambda(node, scope) {
     checkName(q.name);
     return { name: q.name, def: q.def === null ? undefined : evaluate(q.def, scope) };
   });
+  // A set, and no search through the list: a lambda may have many parameters.
+  const known = new Set(params.map((q) => q.name));
   return new PyFunction("<lambda>", (args, kwargs) => {
     if (args.length > params.length)
       throw new PyError(
@@ -2706,7 +2816,7 @@ function lambda(node, scope) {
     const vars = new Map();
     args.forEach((a, i) => vars.set(params[i].name, a));
     for (const [k, v] of kwargs) {
-      if (!params.some((q) => q.name === k))
+      if (!known.has(k))
         throw new PyError("TypeError", `<lambda>() got an unexpected keyword argument '${k}'`);
       if (vars.has(k))
         throw new PyError("TypeError", `<lambda>() got multiple values for argument '${k}'`);
@@ -2723,7 +2833,8 @@ function lambda(node, scope) {
         "TypeError",
         `<lambda>() missing ${missing.length} required positional argument${missing.length === 1 ? "" : "s"}: ${missing.join(" and ")}`,
       );
-    spend();
+    // A call is a step, and so is every second parameter it has bound.
+    spend(1 + (params.length >> 1));
     if (calls >= LIMITS.calls)
       throw new PyError("RecursionError", "maximum recursion depth exceeded");
     // The body is a tree of its own: its depth is counted from the start.
@@ -2794,7 +2905,10 @@ function postfix(node, obj, scope) {
       const args = node.args.map((a) => evaluate(a, scope));
       /** @type {Map<string, PyValue>} */
       const kwargs = new Map();
-      for (const [k, v] of node.kwargs) kwargs.set(k, evaluate(v, scope));
+      for (const [k, v] of node.kwargs) {
+        if (k.length > 2047) spend(k.length >> 11);
+        kwargs.set(k, evaluate(v, scope));
+      }
       return callValue(obj, args, kwargs);
     }
   }
@@ -2995,11 +3109,25 @@ function subscript(obj, idx) {
 }
 
 /**
+ * A text without the white space at its two ends, as Python's str.strip()
+ * knows white space: xacro strips an expression with it before reading it.
+ * @param {string} s
+ */
+function pyStrip(s) {
+  let a = 0;
+  let z = s.length;
+  while (a < z && isSpaceCode(s.charCodeAt(a))) a++;
+  while (z > a && isSpaceCode(s.charCodeAt(z - 1))) z--;
+  return s.slice(a, z);
+}
+
+/**
  * Parse and evaluate an expression string.
  * @param {string} src
  * @param {Scope} scope
+ * @param {boolean} [strip] false for $(eval ...), which is read as it stands
  */
-export const evalExpression = (src, scope) => {
+export const evalExpression = (src, scope, strip = true) => {
   const top = nesting === 0;
   if (top) {
     resetWalks();
@@ -3017,7 +3145,8 @@ export const evalExpression = (src, scope) => {
   try {
     // Reading an expression takes about as long as two steps for each character.
     spend(8 + 2 * src.length);
-    return evaluate(parseExpression(src.trim()), scope);
+    // Python's eval(), which $(eval ...) is given to, skips the spaces and tabs in front.
+    return evaluate(parseExpression(strip ? pyStrip(src) : src.replace(/^[ \t]+/, "")), scope);
   } catch (e) {
     // The engine's own "too deep" and "too big" are errors of the expression.
     throw top ? hostError(e) : e;

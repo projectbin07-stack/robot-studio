@@ -309,7 +309,17 @@ test("anything outside the grammar is rejected, never executed", () => {
     ["{1: 2, 3: 4 for x in [1]}", /for loops outside a comprehension/],
     ["sum(x for x in [1], 2)", /generator expression must be in parentheses/],
     ["sum(1, x for x in [1])", /generator expression must be in parentheses/],
-    ["[x for x [1]]", /expected 'in'/],
+    ["[x for x 1]", /expected 'in'/],
+    ["[x for x [1]]", /a comprehension that assigns to an item or an attribute is not supported/],
+    ["[0 for x[0] in [1]]", /a comprehension that assigns to an item or an attribute/],
+    ["[0 for (a, b.c) in [1]]", /its 'for' can only name variables/],
+    ["[a for *a, b in [[1, 2]]]", /starred items are not supported/],
+    ["[a for (b, *a) in [[1, 2]]]", /starred items are not supported/],
+    [
+      "lambda x, /: x",
+      /positional-only parameters \(a '\/' among those of a lambda\) are not supported/,
+    ],
+    ["lambda /: 1", /positional-only parameters/],
     ["[x for 1 in [1]]", /unexpected '1'/],
     ["lambda *a: a", /starred parameters/],
     ["lambda **k: k", /starred parameters/],
@@ -338,8 +348,6 @@ test("anything outside the grammar is rejected, never executed", () => {
     ["f(**a)", /starred/],
     ["{**a}", /dict unpacking/],
     ["{1, 2}", /set literals/],
-    ["1 # comment", /comments/],
-    ["1 + \\\n 2", /line continuation/],
     ["'unterminated", /unterminated string/],
     ["007", /leading zeros/],
     ["1abc", /invalid number/],
@@ -364,6 +372,66 @@ test("anything outside the grammar is rejected, never executed", () => {
       src,
     );
   }
+});
+
+test("white space, lines and comments are read as Python's tokenizer reads them", () => {
+  // One line, which brackets and a backslash at its end carry over more.
+  assert.equal(py("(1 +\n 1)"), "2");
+  assert.equal(py("[1,\n\n 2]"), "[1, 2]");
+  assert.equal(py("1 + \\\n   1"), "2");
+  assert.equal(py("'a' \\\n 'b'"), "ab");
+  assert.equal(py("'a\\\nb'"), "ab");
+  assert.throws(() => py("1 +\n1"), /SyntaxError/);
+  assert.throws(() => py("1\n+ 1"), /SyntaxError: invalid syntax/);
+  assert.throws(() => py("1 + \\ \n1"), /unexpected character after line continuation/);
+  assert.throws(() => py("1 \\"), /unexpected EOF/);
+  // A comment runs to the end of its line, and a line of nothing else is no line.
+  assert.equal(py("1 + 1 # two"), "2");
+  assert.equal(py("# what it is\n1 + 1\n# and what it was"), "2");
+  assert.equal(py("[1, # one\n 2]"), "[1, 2]");
+  assert.equal(py("'#' # not a comment in a string"), "#");
+  assert.throws(() => py("1 # one\n+ 1"), /SyntaxError: invalid syntax/);
+  // After a first line that is a comment the expression may not be indented.
+  assert.throws(() => py("# c\n 1"), /IndentationError: unexpected indent/);
+  assert.throws(() => py("# c\n\\\n 1"), /IndentationError: unexpected indent/);
+  assert.equal(py("# c\n\\\n1"), "1");
+  // \r\n and \r end a line as \n does, in a string too.
+  assert.equal(py("(1 +\r\n 1)"), "2");
+  assert.equal(py("1 + \\\r\n1"), "2");
+  assert.throws(() => py("'a\rb'"), /unterminated string literal/);
+  // White space is a space, a tab or a form feed. xacro strips the two ends
+  // of an expression with str.strip(), which knows more of it.
+  assert.equal(py("1\t+\f1"), "2");
+  assert.equal(py("\u00a0\u2003 1 + 1 \u2028\u0085"), "2");
+  assert.throws(() => py("1 +\u00a01"), /SyntaxError: invalid non-printable character U\+00A0/);
+  assert.throws(() => py("1 +\u20031"), /invalid non-printable character U\+2003/);
+  assert.throws(() => py("1 +\u20281"), /invalid non-printable character U\+2028/);
+  // A byte order mark is no white space to Python, at the ends either.
+  assert.throws(() => py("\ufeff1 + 1"), /invalid non-printable character U\+FEFF/);
+  assert.throws(() => py("1 \u00d7 2"), /SyntaxError: invalid character '\u00d7' \(U\+00D7\)/);
+});
+
+test("names are Python's identifiers, in any script and read in NFKC", () => {
+  assert.equal(py("(lambda gr\u00f6\u00dfe: gr\u00f6\u00dfe + 1)(2)"), "3");
+  assert.equal(py("[\u540d\u524d * 2 for \u540d\u524d in [1, 2]]"), "[2, 4]");
+  assert.equal(py("\u03c0 * 2", { "\u03c0": 3n }), "6");
+  // Two spellings of one name: the full-width x is x, the ligature is "fi".
+  assert.equal(py("(lambda \uff58: x)(7)"), "7");
+  assert.equal(py("python.dict(\ufb01=1) == python.dict(fi=1)"), "True");
+  assert.equal(py("(lambda a\u0301: \u00e1)(1)"), "1");
+  // A middle dot or a digit of another script may follow a letter, not start a name.
+  assert.equal(py("(lambda a\u00b7b, x\u0661: a\u00b7b + x\u0661)(1, 2)"), "3");
+  assert.throws(() => py("(lambda \u00b7a: 1)(1)"), /SyntaxError: invalid character '\u00b7'/);
+  assert.throws(() => py("\u0661x"), /SyntaxError: invalid character '\u0661'/);
+  assert.throws(() => py("\u00bd"), /SyntaxError: invalid character '\u00bd' \(U\+00BD\)/);
+  assert.throws(() => py("1 + \u{1f600}"), /invalid character '\u{1f600}' \(U\+1F600\)/u);
+  assert.throws(() => py("\u00e9"), /NameError: name '\u00e9' is not defined/);
+  assert.throws(() => py("'x'.\u00fcpper()"), /AttributeError/);
+  // The underscores of another script are underscores once read: still refused.
+  assert.throws(() => py("''._\uff3fclass__"), /invalid name/);
+  // A keyword in another spelling is no keyword to Python's parser, and what
+  // it makes of the name changed with 3.13: refused.
+  assert.throws(() => py("\uff34rue"), /the keyword 'True' in another spelling is not supported/);
 });
 
 test("tokenizer and parser details", () => {

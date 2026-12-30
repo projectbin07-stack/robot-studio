@@ -88,5 +88,17 @@
 {"expr": "True.is_integer()", "value": "True"},
 {"expr": "python.int('12').is_integer()", "value": "True"},
 {"error": "TypeError", "expr": "(1).is_integer(1)"},
-{"expr": "[v.is_integer() for v in [1, 1.0, 1.5, True]]", "value": "[True, True, False, True]"}
+{"expr": "[v.is_integer() for v in [1, 1.0, 1.5, True]]", "value": "[True, True, False, True]"},
+{"expr": "python.sorted([3, 1, 2], reverse=None)", "value": "[1, 2, 3]"},
+{"expr": "python.sorted([3, 1, 2], reverse=1.5)", "value": "[3, 2, 1]"},
+{"expr": "python.sorted([3, 1, 2], reverse='a')", "value": "[3, 2, 1]"},
+{"expr": "python.sorted([3, 1, 2], reverse=[])", "value": "[1, 2, 3]"},
+{"expr": "(lambda L: [L.sort(reverse=None), L])([3, 1, 2])", "value": "[None, [1, 2, 3]]"},
+{"expr": "(lambda L: [L.sort(reverse='a'), L])([3, 1, 2])", "value": "[None, [3, 2, 1]]"},
+{"expr": "'a,b'.splitlines(None)", "value": "['a,b']"},
+{"expr": "'a,b'.splitlines(1.5)", "value": "['a,b']"},
+{"expr": "'a,b'.splitlines(2**70)", "value": "['a,b']"},
+{"expr": "'a\\nb'.splitlines('x')", "value": "['a\\n', 'b']"},
+{"expr": "'a\\nb'.splitlines([])", "value": "['a', 'b']"},
+{"expr": "'a\\nb'.splitlines(keepends=None)", "value": "['a', 'b']"}
 ]

@@ -164,6 +164,11 @@ function unescape(body) {
       };
       if (e in simple) return simple[e];
       if (e[0] === "x" || e[0] === "u" || e[0] === "U") {
+        // Too few digits behind it: the pattern above took the letter alone.
+        if (e.length === 1)
+          syntax(
+            `(unicode error) 'unicodeescape' codec can't decode ${m}: truncated \\${e}${"X".repeat(e === "x" ? 2 : e === "u" ? 4 : 8)} escape`,
+          );
         const code = parseInt(e.slice(1), 16);
         if (code > 0x10ffff)
           syntax(
@@ -179,23 +184,100 @@ function unescape(body) {
   );
 }
 
+// A name as Python reads one: letters of any script, and what may follow
+// them. Python takes every character outside ASCII for part of a name
+// first and tells the ones that are not afterwards.
+const NAME_RUN = /^[A-Za-z0-9_\u0080-\u{10ffff}]+/u;
+const NAME = /^[\p{XID_Start}_]\p{XID_Continue}*$/u;
+const NOT_PRINTABLE = /^[\p{C}\p{Z}]$/u;
+
 /**
- * @param {string} src
+ * The name a run of characters is, or the SyntaxError Python has for the
+ * first character that no name holds.
+ * @param {string} run
+ * @returns {string}
+ */
+function nameOf(run) {
+  if (!NAME.test(run)) {
+    const chars = [...run];
+    const at = chars.findIndex(
+      (ch, k) => !(k === 0 ? /^[\p{XID_Start}_]$/u : /^\p{XID_Continue}$/u).test(ch),
+    );
+    const ch = chars[at];
+    const code = `U+${/** @type {number} */ (ch.codePointAt(0)).toString(16).toUpperCase().padStart(4, "0")}`;
+    syntax(
+      NOT_PRINTABLE.test(ch)
+        ? `invalid non-printable character ${code}`
+        : `invalid character '${ch}' (${code})`,
+    );
+  }
+  // Two spellings of one name are one name to Python: it reads them in NFKC.
+  const name = run.normalize("NFKC");
+  if (name !== run && KEYWORDS.has(name))
+    syntax(`a name that is the keyword '${name}' in another spelling is not supported`);
+  return name;
+}
+
+/**
+ * @param {string} input
  * @returns {Token[]}
  */
-export function tokenize(src) {
+export function tokenize(input) {
+  // A line may end in \r\n or \r: Python reads all three as \n, in a string too.
+  const src = input.replace(/\r\n?/g, "\n");
   /** @type {Token[]} */
   const out = [];
   let i = 0;
   let brackets = 0;
+  // An expression is one line, which brackets and a backslash at the end
+  // of a line may carry over several. After it only blank lines and
+  // comments may follow, and nothing on a later line may be indented.
+  let begun = false;
+  let ended = false;
+  let lineStart = true;
+  let indented = false;
+  /** Something other than a comment stands at `i`, outside brackets. */
+  const onLine = () => {
+    if (lineStart && indented) throw new PyError("IndentationError", "unexpected indent");
+    lineStart = false;
+  };
   while (i < src.length) {
     const c = src[i];
-    if (/\s/.test(c)) {
+    // These three are all the white space there is between tokens.
+    if (c === " " || c === "\t" || c === "\f") {
+      if (lineStart) indented = true;
       i++;
       continue;
     }
-    if (c === "#") syntax("comments are not allowed in expressions");
-    if (c === "\\") syntax("line continuation is not allowed in expressions");
+    if (c === "\n") {
+      i++;
+      if (brackets > 0) continue;
+      if (begun) ended = true;
+      begun = false;
+      lineStart = true;
+      indented = false;
+      continue;
+    }
+    if (c === "#") {
+      const end = src.indexOf("\n", i);
+      i = end < 0 ? src.length : end;
+      continue;
+    }
+    if (c === "\\") {
+      // An indented backslash indents what follows it. One at the very start
+      // of a line leaves that to the white space of the line it joins.
+      if (brackets === 0 && indented) onLine();
+      if (i + 1 >= src.length) syntax("unexpected EOF while parsing");
+      if (src[i + 1] !== "\n") syntax("unexpected character after line continuation character");
+      i += 2;
+      if (i >= src.length) syntax("unexpected EOF while parsing");
+      continue;
+    }
+    if (brackets === 0) {
+      onLine();
+      if (ended) syntax("invalid syntax");
+      begun = true;
+    }
     const strStart = /^([rRuUbBfF]{0,2})(['"])/.exec(src.slice(i, i + 3));
     if (strStart && (strStart[1] === "" || /^[A-Za-z]+$/.test(strStart[1]))) {
       const prefix = strStart[1].toLowerCase();
@@ -257,11 +339,11 @@ export function tokenize(src) {
       i += numM[0].length;
       continue;
     }
-    const nameM = /^[A-Za-z_][A-Za-z0-9_]*/.exec(src.slice(i));
-    if (nameM) {
-      const w = nameM[0];
+    if (/[A-Za-z_\u0080-\uffff]/.test(c)) {
+      const run = /** @type {RegExpExecArray} */ (NAME_RUN.exec(src.slice(i)))[0];
+      const w = nameOf(run);
       out.push({ t: KEYWORDS.has(w) ? "kw" : "name", v: w, pos: i });
-      i += w.length;
+      i += run.length;
       continue;
     }
     if (src.startsWith("...", i)) syntax("'...' is not supported");
@@ -364,9 +446,17 @@ export function parseExpression(src) {
       p++;
       /** @type {{ name: string, def: Node | null }[]} */
       const params = [];
+      // A set, and no search through the list: a lambda may have many parameters.
+      /** @type {Set<string>} */
+      const seen = new Set();
+      let defaults = false;
       while (!isOp(":")) {
         if (isOp("*") || isOp("**"))
           syntax("starred parameters are not supported in xacro expressions");
+        if (isOp("/"))
+          syntax(
+            "positional-only parameters (a '/' among those of a lambda) are not supported in xacro expressions",
+          );
         const t = peek();
         if (t.t !== "name") unexpected(t);
         p++;
@@ -375,10 +465,10 @@ export function parseExpression(src) {
         if (isOp("=")) {
           p++;
           def = test();
-        } else if (params.some((q) => q.def !== null))
-          syntax("non-default argument follows default argument");
-        if (params.some((q) => q.name === t.v))
-          syntax(`duplicate argument '${t.v}' in function definition`);
+          defaults = true;
+        } else if (defaults) syntax("non-default argument follows default argument");
+        if (seen.has(t.v)) syntax(`duplicate argument '${t.v}' in function definition`);
+        seen.add(t.v);
         params.push({ name: named(t.v), def });
         if (!isOp(",")) break;
         p++;
@@ -408,9 +498,15 @@ export function parseExpression(src) {
         expectOp(end);
         return inner;
       }
+      if (isOp("*")) syntax("starred items are not supported in xacro expressions");
       const t = peek();
       if (t.t !== "name") unexpected(t);
       p++;
+      // Python takes an item or an attribute here and assigns to it.
+      if (isOp("[") || isOp("."))
+        syntax(
+          "a comprehension that assigns to an item or an attribute is not supported in xacro expressions: its 'for' can only name variables",
+        );
       return named(t.v);
     };
     const first = one();
@@ -556,13 +652,16 @@ export function parseExpression(src) {
         const args = [];
         /** @type {[string, Node][]} */
         const kwargs = [];
+        /** @type {Set<string>} */
+        const given = new Set();
         while (!isOp(")")) {
           if (isOp("*") || isOp("**"))
             syntax("starred arguments are not supported in xacro expressions");
           if (peek().t === "name" && toks[p + 1].t === "op" && toks[p + 1].v === "=") {
             const name = toks[p].v;
             p += 2;
-            if (kwargs.some(([k]) => k === name)) syntax(`keyword argument repeated: ${name}`);
+            if (given.has(name)) syntax(`keyword argument repeated: ${name}`);
+            given.add(name);
             kwargs.push([name, test()]);
           } else {
             if (kwargs.length > 0) syntax("positional argument follows keyword argument");
