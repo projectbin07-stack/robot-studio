@@ -6,6 +6,7 @@ import { parseArgs } from "node:util";
 import { summaryLines } from "../vendor/urdf-inspector/src/core/report.js";
 import { VERSION } from "./core/version.js";
 import { loadModel } from "./core/model.js";
+import { fitCoverage } from "./core/inertiafit.js";
 import { XacroError, expandXacro, serializeXml } from "./core/xacro/index.js";
 import { NodeFs, abs } from "./node/nodefs.js";
 import { TEMPLATES, TemplateError, findTemplate, generate } from "./core/builder/templates.js";
@@ -50,7 +51,9 @@ xacro     expand a xacro file the way the official xacro does and print the
           URDF (or write it with -o). Arguments are given as --arg name=value
           or, as with xacro, name:=value.
 check     expand (if needed) and run urdf-inspector's checks plus the mesh
-          references; findings are sorted by severity with file:line
+          references, and hold each link's inertial against its shapes
+          (not yet for a link that has a mesh); findings are sorted by
+          severity with file:line
 
 new       generate a robot from a template (mecanum, diff, arm); parameters
           with --set name=value (numbers, true/false, x,y,z for positions)
@@ -333,6 +336,9 @@ function run(argv, io) {
   const errors = model.findings.filter((f) => f.severity === "error").length;
   const warnings = model.findings.filter((f) => f.severity === "warning").length;
   const infos = model.findings.length - errors - warnings;
+  // The inertials that were held against their shapes, and the ones that were
+  // not because this command does not measure meshes (the page does).
+  const fit = model.report?.robot ? fitCoverage(model.report.robot) : null;
   if (values.json) {
     io.out(
       JSON.stringify(
@@ -348,6 +354,7 @@ function run(argv, io) {
             : { errors, warnings, infos },
           findings: model.findings,
           meshes: model.meshes,
+          ...(fit ? { inertiaAgainstShapes: fit } : {}),
         },
         null,
         2,
@@ -359,6 +366,11 @@ function run(argv, io) {
     if (model.meshes.length > 0)
       lines.push(
         `  meshes: ${model.meshes.filter((m) => m.resolved).length} of ${model.meshes.length} found`,
+      );
+    if (fit && fit.unmeasured.length > 0)
+      lines.push(
+        `  inertia against shapes: ${fit.judged.length} link(s) checked, ` +
+          `${fit.unmeasured.length} with a mesh not checked (the page measures meshes)`,
       );
     lines.push(`  ${errors} error(s), ${warnings} warning(s), ${infos} note(s)`, "");
     const tag = { error: "ERROR", warning: "WARN ", info: "INFO " };

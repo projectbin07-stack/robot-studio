@@ -26,9 +26,12 @@ of the Properties panel do with the keyboard. Move, Rotate and No handles
 are buttons like the others of the toolbar.
 
 The inertia boxes are a picture. What they say is also in words: the
-sentence under the view (how many links have a box, and whose is the
-longest; it is marked as a status message) and **Inertia as a box** in
-the details of each link. The switch is a check box of the toolbar.
+sentence under the view (how many links have a box, whose is the longest
+and how many are red; it is marked as a status message) and **Inertia as a
+box** in the details of each link. Red is never the only sign of a box that
+no body inside its link's shapes can have: the sentence counts them, each
+has a finding that names its link and selects it, and the details of the
+link say so. The switch is a check box of the toolbar.
 
 ## How it is checked in CI
 

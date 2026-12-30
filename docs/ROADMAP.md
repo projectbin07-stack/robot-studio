@@ -264,9 +264,15 @@ simulation and for the template form losing focus.
   builder: the same handles for the origins of visuals and collisions,
   and fields for mimic and dynamics.
 - Done in 1.8.0: each link's inertia drawn as the solid box with the same
-  mass and moments ([model.md](model.md#inertia-as-boxes)). Next for the
-  inertia: say which boxes are too large for their links (no body is
-  shorter than its box divided by 1.73), with the bounds of meshes.
+  mass and moments ([model.md](model.md#inertia-as-boxes)).
+- Done in 1.9.0: the boxes that no body inside their link's shapes can
+  have are red, with a finding that gives the direction and the lengths
+  that show it; the page measures meshes for this
+  ([model.md](model.md#red-boxes)). Next for the inertia: the bounding
+  boxes of STL and OBJ files in the command line, so that `check` holds
+  the links that have a mesh against their shapes as the page does (it
+  says how many it has left unchecked); and a mesh's own hull in place of
+  its bounding box.
 - Next for xacro: the functions of `math` that are missing and exact
   (`comb`, `perm`, `isqrt`, `lcm`, `prod`, `fsum`, ...), iterators that
   are not lists, and a warning for a file that is not UTF-8.

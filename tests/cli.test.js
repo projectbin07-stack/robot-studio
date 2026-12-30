@@ -102,6 +102,11 @@ test("check reports findings with files, honours --strict and --json, finds pack
   assert.equal(r.code, EXIT.ok, r.out);
   assert.match(r.out, /robot 'studio_mecanum': 11 links, 10 joints/);
   assert.match(r.out, /meshes: 2 of 2 found/);
+  // Meshes are found and not measured: which inertials that leaves unchecked is said.
+  assert.match(
+    r.out,
+    /\n {2}inertia against shapes: 6 link\(s\) checked, 2 with a mesh not checked \(the page measures meshes\)\n/,
+  );
   assert.match(r.out, /0 error\(s\), 0 warning\(s\), 1 note\(s\)/);
   assert.match(r.out, /INFO  wheel-base-summary  \(.*mecanum_wheel\.xacro:\d+\)/);
   const tb = cli(["check", TB3, "--strict"]);
@@ -113,6 +118,25 @@ test("check reports findings with files, honours --strict and --json, finds pack
   assert.equal(report.files.length, 3);
   assert.equal(report.summary.links, 7);
   assert.equal(report.meshes.length, 4);
+  assert.deepEqual(report.inertiaAgainstShapes, {
+    judged: ["caster_back_link"],
+    unmeasured: ["base_link", "wheel_left_link", "wheel_right_link", "base_scan"],
+  });
+  assert.deepEqual(
+    report.findings
+      .filter((/** @type {{ id: string }} */ f) => f.id === "inertia-exceeds-shapes")
+      .map((/** @type {{ target: { name: string } }} */ f) => f.target.name),
+    ["caster_back_link"],
+  );
+  // A robot without meshes has nothing left unchecked, and no line about it.
+  const rr = cli([
+    "check",
+    join(
+      root,
+      "examples/third_party/ros2_control_demos/example_1/description/urdf/rrbot.urdf.xacro",
+    ),
+  ]);
+  assert.doesNotMatch(rr.out, /inertia against shapes/);
   assert.ok(
     report.findings.every((/** @type {{ file: string }} */ f) => typeof f.file === "string"),
   );

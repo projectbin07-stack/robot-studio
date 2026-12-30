@@ -11,6 +11,7 @@ import { looksLikeXacro } from "./xacro/index.js";
 import { serializeXml, toXmlElement } from "./xacro/serialize.js";
 import { normalize } from "./paths.js";
 import { dict } from "./dict.js";
+import { FIT_CHECKS, fitFindings } from "./inertiafit.js";
 
 /** @typedef {import("../../vendor/urdf-inspector/src/core/findings.js").Finding} Finding */
 /** @typedef {import("../../vendor/urdf-inspector/src/core/inspect.js").Report} Report */
@@ -37,6 +38,7 @@ export const STUDIO_CHECKS = {
     title: "File found one folder deeper",
     why: "ament_cmake packages often install a source folder (e.g. description/) into share/<pkg>; $(find) then points to the share layout.",
   },
+  ...FIT_CHECKS,
 };
 
 /**
@@ -217,6 +219,10 @@ export function loadModel(fs, entry, opts = {}) {
   model.sourceOf = fileOf;
   /** @type {StudioFinding[]} */
   const findings = report.findings.map((f) => ({ ...f, file: f.source ?? path }));
+  // Each link's inertial against its shapes (inertiafit.js). A link with a
+  // mesh waits for whoever knows how large the mesh is: the 3D view.
+  if (report.robot)
+    for (const f of fitFindings(report.robot)) findings.push({ ...f, file: fileOf(f.path) });
 
   if (report.robot) {
     for (const link of report.robot.links) {

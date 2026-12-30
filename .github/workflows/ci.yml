@@ -350,12 +350,16 @@ jobs:
           S="node scripts/browser-smoke.mjs --browser /usr/bin/google-chrome"
           $S --url "http://127.0.0.1:8000/?theme=light" --gizmo --gizmo-shots gizmo-light --expect-links 10 --screenshot gizmo.png --axe --axe-report axe-gizmo.json --timeout 180000
           $S --url "http://127.0.0.1:8000/?theme=dark" --gizmo --gizmo-shots gizmo-dark --expect-links 10 --axe --timeout 180000
-      - name: "Inertia boxes: the Inertia switch with real clicks and typing (eight boxes and a sentence that says what they are; off and on again is the same picture; a wheel that is turned takes its box with it; the selected link's box and its size in the details; in the builder a new mass keeps the box, a new inertia changes it, an inertia that no body has gives none), in both themes, once from a link that has the switch on; and the handles again with the boxes drawn (what a drag showed is the edited robot, pixel for pixel)"
+      - name: "Inertia boxes: the Inertia switch with real clicks and typing (eight boxes and a sentence that says what they are; off and on again is the same picture; a wheel that is turned takes its box with it; the selected link's box and its size in the details; in the builder a new mass keeps the box, a new inertia changes it, an inertia that no body has gives none; an inertia that no body inside the link's shapes has is painted red, reported with the direction and the lengths that show it, and mended by Compute inertia from geometry), in both themes, once from a link that has the switch on; the handles again with the boxes drawn (what a drag showed is the edited robot, pixel for pixel); and the bundled examples: which boxes are red, with their meshes measured, and none on the mecanum robot and RRBot"
         run: |
           S="node scripts/browser-smoke.mjs --browser /usr/bin/google-chrome"
           $S --url "http://127.0.0.1:8000/?theme=light" --inertia --expect-links 10 --screenshot inertia.png --axe --axe-report axe-inertia.json --timeout 180000
           $S --url "http://127.0.0.1:8000/?theme=dark&ib=1" --inertia --expect-links 10 --axe --timeout 180000
           $S --url "http://127.0.0.1:8000/?theme=light&ib=1" --gizmo --expect-links 10 --timeout 180000
+          $S --url "http://127.0.0.1:8000/?theme=dark&ib=1&s=r2d2" --select-link gripper_pole --expect-links 16 --expect-unfit gripper_pole,left_gripper,left_tip,right_gripper,right_tip --axe --timeout 180000
+          $S --url "http://127.0.0.1:8000/?theme=light&ib=1&s=turtlebot3" --select-link base_link --expect-links 7 --expect-unfit caster_back_link,base_link,base_scan --axe --timeout 180000
+          $S --url "http://127.0.0.1:8000/?theme=light&ib=1" --select-link base_link --expect-links 11 --expect-unfit "" --timeout 180000
+          $S --url "http://127.0.0.1:8000/?theme=dark&ib=1&s=rrbot" --expect-links 5 --expect-unfit "" --timeout 180000
       - name: "Simulation: mecanum template on a scripted route, the robot moves, error measures and plots fill in; teleop, world edit, a setting, recording download; no console errors (frame rate and step time in the output)"
         run: |
           S="node scripts/browser-smoke.mjs --browser /usr/bin/google-chrome"

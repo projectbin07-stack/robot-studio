@@ -7,7 +7,7 @@ import { loadModel } from "../core/model.js";
 import { inertiaSummary, sliders } from "../core/scene.js";
 import { treeKeyTarget } from "../core/treenav.js";
 import { initWelcome } from "./welcome.js";
-import { CHECKS } from "../../vendor/urdf-inspector/src/core/findings.js";
+import { CHECKS, sortFindings } from "../../vendor/urdf-inspector/src/core/findings.js";
 import { STUDIO_CHECKS } from "../core/model.js";
 import { decodeState, encodeState } from "./state.js";
 import { fsFromDrop, fsFromFileList } from "./files.js";
@@ -16,6 +16,7 @@ import { OriginGizmo } from "./gizmo.js";
 import { forwardKinematics } from "../../vendor/urdf-inspector/src/core/fk.js";
 import { VERSION } from "../core/version.js";
 import { inertiaBoxText } from "../core/inertiabox.js";
+import { fitFindings, unfitLinks } from "../core/inertiafit.js";
 import { Editor } from "../core/builder/editor.js";
 import { EditError } from "../core/builder/ops.js";
 import { importUrdf, toUrdf } from "../core/builder/urdf.js";
@@ -80,6 +81,12 @@ let model = null;
 let entry = "";
 /** @type {StudioFinding[]} */
 let meshProblems = [];
+/**
+ * What the 3D view adds to the model's findings on inertia: a link with a
+ * mesh is held against its shapes once the mesh has been measured.
+ * @type {StudioFinding[]}
+ */
+let fitProblems = [];
 let sourceLabel = "";
 /** The builder session, null while only viewing a model. @type {Editor | null} */
 let editor = null;
@@ -330,7 +337,13 @@ for (const [id, key] of /** @type {const} */ ([
     syncOptions();
   });
 $("btn-fit").addEventListener("click", () => {
-  if (model) void view.show(model, viewFs(), state.q).then(() => select(state.selected));
+  const m = model;
+  if (!m) return;
+  void view.show(m, viewFs(), state.q).then(() => {
+    if (model !== m) return;
+    fitAfterMeshes(m);
+    select(state.selected);
+  });
 });
 function syncOptions() {
   for (const b of document.querySelectorAll("[data-geometry]"))
@@ -355,6 +368,11 @@ function syncOptions() {
   note.hidden = !(state.inertia && robot);
   let text = state.inertia && robot ? inertiaSummary(robot).text : "";
   const drawn = view.inertiaShown();
+  if (text && drawn.unfit > 0)
+    text +=
+      drawn.unfit === 1
+        ? " Red: 1 box that no body inside its link's shapes can have (see the findings)."
+        : ` Red: ${drawn.unfit} boxes that no body inside their links' shapes can have (see the findings).`;
   if (text && drawn.shortened > 0)
     text +=
       ` ${drawn.shortened === 1 ? "1 box is" : `${drawn.shortened} boxes are`} longer than the view reaches ` +
@@ -367,8 +385,9 @@ function syncOptions() {
 
 /** For tests: the inertia boxes the view draws now, and whose box is the selected one. */
 function inertiaReadout() {
-  const { boxes, selected, shortened } = view.inertiaShown();
-  if (state.inertia) document.body.dataset.inertia = JSON.stringify({ boxes, selected, shortened });
+  const { boxes, selected, shortened, unfit } = view.inertiaShown();
+  if (state.inertia)
+    document.body.dataset.inertia = JSON.stringify({ boxes, selected, shortened, unfit });
   else delete document.body.dataset.inertia;
 }
 
@@ -430,6 +449,7 @@ function openModel() {
   setStatus(`expanding ${entry}`);
   model = loadModel(thisFs, entry, { args: state.args });
   meshProblems = [];
+  fitProblems = [];
   const m = model;
   renderArgs(m);
   renderTree(m);
@@ -440,6 +460,7 @@ function openModel() {
   void view.show(m, thisFs, state.q).then((reports) => {
     if (model !== m) return;
     meshProblems = meshFindings(reports, entry);
+    fitAfterMeshes(m);
     renderFindings();
     renderSummary();
     syncOptions();
@@ -473,9 +494,28 @@ function meshFindings(reports, file) {
   }));
 }
 
+/**
+ * Links with meshes, now that the view has measured them: their inertials
+ * against their shapes, and every box that no body has in red.
+ * @param {LoadedModel} m the model that the view shows
+ */
+function fitAfterMeshes(m) {
+  const robot = m.report?.robot;
+  fitProblems = robot
+    ? fitFindings(robot, {
+        extent: (link, kind, index) => view.meshExtents.get(`${link}|${kind}|${index}`),
+        only: (l) => [...l.visuals, ...l.collisions].some((s) => s.geometry?.type === "mesh"),
+      }).map((f) => ({ ...f, file: m.sourceOf(f.path) }))
+    : [];
+  view.markInertia(unfitLinks(allFindings()));
+}
+
+/** Every finding, the worst first: the model's, and what the view found out. */
 function allFindings() {
   if (!model) return [];
-  return [...model.findings, ...meshProblems];
+  return /** @type {StudioFinding[]} */ (
+    sortFindings([...model.findings, ...meshProblems, ...fitProblems])
+  );
 }
 
 function renderSummary() {
@@ -823,7 +863,13 @@ function renderDetails(sel) {
           `ixx ${g6(t.ixx)} iyy ${g6(t.iyy)} izz ${g6(t.izz)} ixy ${g6(t.ixy)} ixz ${g6(t.ixz)} iyz ${g6(t.iyz)}`,
         ]);
       // The solid box with this mass and these moments: what the Inertia switch draws.
-      rows.push(["Inertia as a box", inertiaBoxText(l.inertial.mass, t)]);
+      const box = inertiaBoxText(l.inertial.mass, t);
+      rows.push([
+        "Inertia as a box",
+        unfitLinks(allFindings()).has(l.name) && !box.startsWith("none")
+          ? `${box}, which no body inside the link's shapes has (see the findings)`
+          : box,
+      ]);
     } else rows.push(["Inertial", "none"]);
     for (const kind of /** @type {const} */ (["visual", "collision"])) {
       const shapes = kind === "visual" ? l.visuals : l.collisions;
@@ -1106,6 +1152,7 @@ async function showEditor(frame, t0 = performance.now()) {
   const m = editor.model;
   model = m;
   meshProblems = [];
+  fitProblems = [];
   document.body.dataset.state = "loading";
   renderArgs(m);
   renderTree(m);
@@ -1118,6 +1165,7 @@ async function showEditor(frame, t0 = performance.now()) {
   const reports = await view.show(m, viewFs(), state.q, { keepCamera: !frame });
   if (model !== m) return;
   meshProblems = meshFindings(reports, m.entry);
+  fitAfterMeshes(m);
   renderFindings();
   renderSummary();
   syncOptions();

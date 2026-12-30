@@ -65,6 +65,7 @@ src/core/                      DOM-free, tested in Node, coverage-gated
   model.js                     loadModel(): xacro -> urdf-inspector report -> findings with files, meshes
   scene.js                     what the 3D view draws: shapes, colours, poses, sliders, bounds, inertia boxes
   inertiabox.js                a mass and a tensor as the solid box with the same moments
+  inertiafit.js                a link's inertial held against its shapes: the two findings behind the red boxes
   examples.js                  bundled example catalogue and exampleFs()
   canonical.js                 canonical XML comparison for the golden tests
   zipwrite.js                  stored zip writer (package export)
@@ -261,6 +262,22 @@ taken.
   is what the
   `--inertia` scenario reads, with `#opt-inertia`, `#hint-inertia` and
   `[data-key="inertial.box"]`.
+- The red boxes: `src/core/inertiafit.js` holds a link's inertial against
+  its shapes (`inertiaFit`, and `fitFindings` for a robot). `loadModel()`
+  adds the findings of the links without meshes. For the others the 3D
+  view measures each mesh when it has loaded (`meshExtents`: its bounding
+  box in the frame of its shape, with the URDF's scale), and the page asks
+  again with those (`fitAfterMeshes()` in `app.js`, into `fitProblems`,
+  shown with the model's findings by `allFindings()`). The view paints
+  what `unfitLinks()` names (`markInertia()`, `inertiaUnfit`): the faces
+  and edges red, of the selected link's box the edges. The count is
+  `unfit` in `document.body.dataset.inertia`; `--expect-unfit` holds the
+  findings, the count, the sentence and the Details row against a list of
+  links. A report has to be a proof: before changing a margin
+  (`REACH_MARGIN`, `SPREAD_MARGIN`) or a direction set, run the tests that
+  no body inside the shapes is reported, and think of a file whose numbers
+  are rounded. The command line cannot measure meshes yet and says so
+  (`fitCoverage()`).
 - Screenshots in `docs/img/live/` come from the Pages workflow's
   `screenshots` job: download the `docs-screenshots` artifact of a deploy,
   look at each picture, then copy it. Do not commit ones you have not seen.
