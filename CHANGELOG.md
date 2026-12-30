@@ -4,6 +4,121 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [1.9.0] - 2026-12-30
+
+Validation: software tests only; nothing here touches a robot.
+
+1.8.0 drew each link's inertia as a box and left it to the eye to say which
+boxes are wrong. The page now says so itself, where it can prove it.
+
+### Added
+
+- **Red boxes** ([model.md](docs/model.md#red-boxes)). A box that no body
+  inside its link's visual and collision shapes can have is drawn in red,
+  and one of two new findings, both warnings, says why, with the direction
+  and the lengths that show it:
+  - `com-outside-shapes`: the centre of mass is outside the shapes;
+  - `inertia-exceeds-shapes`: the mass would have to lie further out than
+    the shapes reach. Along a direction where the shapes reach from lo to
+    hi and the centre of mass is at c, a body's inertia box is at most
+    sqrt(12 (hi - c)(c - lo)) long (the inequality of Bhatia and Davis):
+    1.73 times the shapes with the centre of mass in the middle, nothing
+    with it at the end.
+
+  A report is a proof, on the assumption that the link's mass lies inside
+  its shapes. A box that is not red has passed the directions that were
+  tried, and no more is said of it. Room is left for rounded numbers: a
+  hundredth of the link's size at each end, a twentieth of the moments.
+
+- **Meshes are measured for it.** The 3D view takes the bounding box of
+  every mesh that it has drawn, and a link that has a mesh gets its
+  findings when the meshes have loaded.
+- On the bundled examples, whose files are unmodified:
+  - studio_mecanum, RRBot and every builder template: nothing;
+  - TurtleBot3 Burger: the caster (a cube of 1.1 m on a part of 3 cm), the
+    LiDAR, and the chassis, whose box has the right size and the wrong
+    place: its centre is at the chassis's underside;
+  - the URDF tutorial robot: the five parts of the gripper, three for a
+    cube of 35 cm and two for a centre of mass 6.6 cm outside the mesh.
+- The sentence under the view counts the red boxes, and **Inertia as a
+  box** in a link's details says when the box is one. The selected link's
+  box stays in the colour of the selection and keeps red edges. Colour is
+  not the only sign: the sentence, the findings and the details say it.
+- `robot-studio check` reports the two findings for links whose shapes are
+  boxes, spheres and cylinders. It does not measure meshes, and a new line
+  of its summary says how many links that leaves unchecked (the names are
+  in `inertiaAgainstShapes` with `--json`).
+- `scripts/browser-smoke.mjs --expect-unfit LIST`, and a fifth step of
+  `--inertia` (both under Verification).
+
+### Changed
+
+- **`check --strict` fails on the two new warnings.** A description that
+  passed with 1.8.0 can fail now: TurtleBot3's file goes from two warnings
+  to three. There is no switch to leave a check out; a link whose shapes
+  are meant to be smaller than the part is the case that needs one.
+- The page's findings are sorted worst first across what the model and the
+  view found (the view's findings on meshes used to come last).
+
+### Fixed
+
+- `docs/model.md` said of TurtleBot3 that "chassis and wheels fit". The
+  wheels do. The chassis's box has the size of the chassis and is centred
+  on the link's origin, at its underside: read off the picture wrongly in
+  1.8.0, and found by the new check.
+- The README's validation table gave the number of tests of 1.6.0.
+
+### Verification
+
+- 484 Node tests (472 in 1.8.0); coverage of `src/core` 99.7 % lines,
+  97.2 % branches, 98.6 % functions, with thresholds enforced.
+  `src/core/inertiafit.js` is covered in full:
+  - how far each shape reaches, against points of 300 random shapes;
+  - 500 bodies of random point masses inside random shapes, the inertial
+    in a random frame: none is reported;
+  - 2,000 such links with every number written with three significant
+    digits: none is reported;
+  - the most that a body can have, all of the mass at the two ends of a
+    box: reported just past the margins and not before. A solid box is
+    reported from about 3.3 times its inertia, a disc from 4.5 times, a
+    ball from 5.6 times;
+  - 600 inertials made larger or smaller and moved at random, two thirds
+    of them reported: for each report the reach of the shapes is found
+    again from points of the shapes, and the variance from the tensor;
+  - what is passed over, the texts of the findings, and the findings of
+    every bundled example and builder template.
+- **The first rule reported rounding, and was changed before release.** It
+  allowed nothing at the end of the shapes: with the centre of mass on the
+  surface, any box at all was too long. Bodies inside their shapes were
+  never reported, but of 100,000 of them with the inertial written with
+  six significant digits 411 were, and with three digits 3,527. The shapes
+  now count as longer at each end by a hundredth of the link's size, and
+  that size includes the link's origin: a small part far from its origin
+  is placed no better than to a part of that distance. The same run now:
+  no report with six, four and three digits, 4,797 with two. With every
+  number of the link rounded (100,000 links of less extreme proportions):
+  none with three digits or more, 417 with two. A file that coarse can
+  still be reported for its rounding, and the documentation says so.
+  (One-off runs, not part of the suite; 300,000 exact bodies gave no
+  report under any rule that was tried.)
+- The price of that room, on the examples: the legs of the tutorial robot
+  (10 kg with the inertia of a cube of 2.4 cm, at the hip) were reported
+  by the first rule and are not now. Such a body is possible.
+- In CI and after every deploy against the live site (headless Chrome):
+  - `--inertia`, in both themes, has a fifth step with real typing: every
+    moment of the builder's chassis four times as large is a box twice as
+    long, 0.6 m on a chassis of 0.3 m. It is painted red (236,057 reddish
+    pixels where there were 5,832 on the development machine), the
+    sentence counts it, and the finding has its lengths to the digit;
+    computed from the geometry again, nothing is red and the picture is
+    what it was, pixel for pixel;
+  - `--expect-unfit` opens the examples with the switch on: five red
+    boxes on the tutorial robot and three on TurtleBot3, with their meshes
+    measured, none on studio_mecanum and RRBot; the findings, the sentence
+    and the selected link's details have to agree.
+- axe-core: no violations with red boxes shown, in both themes in CI, and
+  at phone width on the development machine.
+
 ## [1.8.0] - 2026-12-30
 
 Validation: software tests only; nothing here touches a robot.

@@ -27,6 +27,11 @@
 //     [--gizmo-shots PREFIX] with --gizmo: save PREFIX-move.png and PREFIX-rotate.png, each
 //                           taken while the handle is held
 //     [--select-link name]  click a link in the tree before the screenshot
+//     [--expect-unfit LIST]  with the Inertia switch on (ib=1 in the URL): the links whose
+//                           boxes are red, by the findings that say why, as a comma
+//                           separated list ("" for none): an inertial that no body inside
+//                           the link's shapes has. With meshes, known only once they are
+//                           loaded and measured
 //     [--click selector]    then click what the selector matches (may be given more than once)
 //     [--gpu]               render with the machine's GPU instead of SwiftShader
 //     [--headed]            open a visible window (with --gpu: a normal browser frame rate)
@@ -89,6 +94,7 @@ const { values } = parseArgs({
     mobile: { type: "boolean", default: false },
     "expect-links": { type: "string" },
     "expect-summary": { type: "string" },
+    "expect-unfit": { type: "string" },
     "user-data-dir": { type: "string" },
     upload: { type: "string" },
     builder: { type: "boolean", default: false },
@@ -410,6 +416,13 @@ try {
       status: document.getElementById('status').textContent,
       summary: document.getElementById('summary').textContent,
       findings: document.querySelectorAll('#findings .finding').length,
+      // An inertial that no body inside the link's shapes has: what is said, and what is drawn.
+      unfit: [...document.querySelectorAll('#findings .finding')]
+        .filter((f) => ['com-outside-shapes', 'inertia-exceeds-shapes'].includes(f.querySelector('code').textContent))
+        .map((f) => f.querySelector('code').textContent + ': ' + f.querySelector('p').textContent),
+      inertiaShown: document.body.dataset.inertia ? JSON.parse(document.body.dataset.inertia) : null,
+      inertiaNote: document.getElementById('hint-inertia').hidden ? null : document.getElementById('hint-inertia').textContent,
+      inertiaRow: (() => { const dt = [...document.querySelectorAll('#details dt')].find((e) => e.textContent === 'Inertia as a box'); return dt ? dt.nextElementSibling.textContent : null; })(),
       treeLinks: document.querySelectorAll('#tree .t-link').length,
       sliders: document.querySelectorAll('#joints input[type=range]').length,
       webglColours: distinct,
@@ -443,6 +456,39 @@ try {
     problems.push(`tree shows ${report.treeLinks} links, expected ${values["expect-links"]}`);
   if (values["expect-summary"] && !report.summary.includes(values["expect-summary"]))
     problems.push(`summary '${report.summary}' does not contain '${values["expect-summary"]}'`);
+  if (values["expect-unfit"] !== undefined) {
+    const want = values["expect-unfit"].split(",").filter(Boolean).sort();
+    const said = /** @type {string[]} */ (report.unfit)
+      .map((t) => / of link '([^']*)'/.exec(t)?.[1] ?? t)
+      .sort();
+    if (JSON.stringify([...new Set(said)]) !== JSON.stringify(want))
+      problems.push(
+        `the findings name ${said.join(", ") || "no link"} as unfit, expected ${want.join(", ") || "none"}`,
+      );
+    const shown = /** @type {{ boxes: number, unfit: number } | null} */ (report.inertiaShown);
+    if (!shown) problems.push("--expect-unfit needs the Inertia switch on (ib=1)");
+    else if (shown.unfit !== want.length)
+      problems.push(`${shown.unfit} boxes are red, expected ${want.length}`);
+    const note = String(report.inertiaNote ?? "");
+    const sentence =
+      want.length === 0
+        ? null
+        : want.length === 1
+          ? "Red: 1 box that no body inside its link's shapes can have (see the findings)."
+          : `Red: ${want.length} boxes that no body inside their links' shapes can have (see the findings).`;
+    if (sentence ? !note.includes(sentence) : note.includes("Red:"))
+      problems.push(
+        `the sentence under the view is '${note}', expected ${sentence ? `'${sentence}' in it` : "no word of red boxes"}`,
+      );
+    // The details of the selected link say it too, of a box that is red.
+    const picked = values["select-link"];
+    const rowText = /** @type {string | null} */ (report.inertiaRow);
+    const SAID = ", which no body inside the link's shapes has (see the findings)";
+    if (picked && rowText !== null && rowText.endsWith(SAID) !== want.includes(picked))
+      problems.push(`the details of ${picked} say '${rowText}' of its inertia box`);
+    if (picked && want.includes(picked) && rowText === null)
+      problems.push(`the details of ${picked} have no row on its inertia box`);
+  }
   if (report.webglColours < 12)
     problems.push(`the 3D view looks blank (${report.webglColours} colours)`);
   if (errors.length > 0) problems.push(`${errors.length} console error(s)`);
@@ -1259,7 +1305,7 @@ function viewPixels(evaluate) {
  * @param {number} deadline
  */
 async function runInertia(s, evaluate, out, problems, deadline) {
-  /** @typedef {{ checked: boolean, shown: { boxes: number, selected: string | null, shortened: number } | null, note: string | null, link: string | null }} Said */
+  /** @typedef {{ checked: boolean, shown: { boxes: number, selected: string | null, shortened: number, unfit: number } | null, note: string | null, link: string | null }} Said */
   /** What the page says of the switch. @returns {Promise<Said>} */
   const said = async () => {
     const r = await evaluate(`(() => {
@@ -1298,7 +1344,7 @@ async function runInertia(s, evaluate, out, problems, deadline) {
   if (opened.link === "1") {
     if (
       !opened.checked ||
-      !same(opened.shown, { boxes: 8, selected: null, shortened: 0 }) ||
+      !same(opened.shown, { boxes: 8, selected: null, shortened: 0, unfit: 0 }) ||
       opened.note !== NOTE
     )
       problems.push(
@@ -1315,7 +1361,11 @@ async function runInertia(s, evaluate, out, problems, deadline) {
   await flip();
   const on = await said();
   out.on = on;
-  if (!on.checked || !same(on.shown, { boxes: 8, selected: null, shortened: 0 }) || on.link !== "1")
+  if (
+    !on.checked ||
+    !same(on.shown, { boxes: 8, selected: null, shortened: 0, unfit: 0 }) ||
+    on.link !== "1"
+  )
     problems.push(`with the Inertia switch on the page says ${JSON.stringify(on)}`);
   if (on.note !== NOTE) problems.push(`the note on the boxes is '${on.note}'`);
   await viewSnap(evaluate, "on0");
@@ -1397,12 +1447,12 @@ async function runInertia(s, evaluate, out, problems, deadline) {
   out.selected = { base_link: withInertia, base_footprint: without };
   if (
     !same(withInertia, {
-      shown: { boxes: 8, selected: "base_link", shortened: 0 },
+      shown: { boxes: 8, selected: "base_link", shortened: 0, unfit: 0 },
       row: "0.3 × 0.2 × 0.06 m",
     })
   )
     problems.push(`with base_link selected the page says ${JSON.stringify(withInertia)}`);
-  if (!same(without, { shown: { boxes: 8, selected: null, shortened: 0 }, row: null }))
+  if (!same(without, { shown: { boxes: 8, selected: null, shortened: 0, unfit: 0 }, row: null }))
     problems.push(
       `with a link that has no inertial selected the page says ${JSON.stringify(without)}`,
     );
@@ -1511,7 +1561,7 @@ async function runInertia(s, evaluate, out, problems, deadline) {
   out.none = { box: none.box, shown: none.shown, note: none.note };
   if (
     none.box !== "none: no body has this inertia" ||
-    !same(none.shown, { boxes: inUrdf.inertials - 1, selected: null, shortened: 0 }) ||
+    !same(none.shown, { boxes: inUrdf.inertials - 1, selected: null, shortened: 0, unfit: 0 }) ||
     !String(none.note).endsWith(
       " 1 inertial gives no box: no mass, no inertia, or an inertia that no body has (see the findings).",
     )
@@ -1528,8 +1578,14 @@ async function runInertia(s, evaluate, out, problems, deadline) {
   out.giant = { box: giant.box, shown: giant.shown, note: giant.note, pixelsTinted: tinted };
   if (
     !/^1e\+100 × 1e\+100 × 1e\+100 m$/.test(String(giant.box)) ||
-    !same(giant.shown, { boxes: inUrdf.inertials, selected: "base_link", shortened: 1 }) ||
-    !/ The largest is base_link's, 1e\+100 m long\. 1 box is longer than the view reaches and is drawn [0-9.]+ m long\.$/.test(
+    // No body inside the chassis has it either: the box is the selected one, with red edges.
+    !same(giant.shown, {
+      boxes: inUrdf.inertials,
+      selected: "base_link",
+      shortened: 1,
+      unfit: 1,
+    }) ||
+    !/ The largest is base_link's, 1e\+100 m long\. Red: 1 box that no body inside its link's shapes can have \(see the findings\)\. 1 box is longer than the view reaches and is drawn [0-9.]+ m long\.$/.test(
       String(giant.note),
     ) ||
     !(tinted > total * 0.95)
@@ -1552,10 +1608,108 @@ async function runInertia(s, evaluate, out, problems, deadline) {
   if (
     computed.box !== t0 ||
     !(Math.abs(computed.mass - 2 * mass) < 1e-9) ||
-    !same(computed.shown, { boxes: inUrdf.inertials, selected: "base_link", shortened: 0 }) ||
+    !same(computed.shown, {
+      boxes: inUrdf.inertials,
+      selected: "base_link",
+      shortened: 0,
+      unfit: 0,
+    }) ||
     computed.pixelsOff !== 0
   )
     problems.push(`computed from the geometry again: ${JSON.stringify(computed)}`);
+
+  // 5. An inertia that is a body's, and not a body's of this size: every moment four times
+  // the chassis's is a box twice as long, and no body inside the chassis is spread that far
+  // (1.73 times its length at the most, and a little room for rounded numbers). The finding
+  // says so, the sentence counts it, and the box is red.
+  const RED = " Red: 1 box that no body inside its link's shapes can have (see the findings).";
+  /** The findings on a link's inertial against its shapes, as the page lists them. */
+  const unfitSaid = () =>
+    evaluate(`[...document.querySelectorAll('#findings .finding')]
+      .filter((f) => ['com-outside-shapes', 'inertia-exceeds-shapes'].includes(f.querySelector('code').textContent))
+      .map((f) => f.querySelector('code').textContent + ': ' + f.querySelector('p').textContent)`);
+  /** Pixels of a picture that are redder than anything the robot or the purple boxes are. @param {string} name */
+  const reddish = (name) =>
+    evaluate(`(() => {
+      const a = window.__snaps[${JSON.stringify(name)}];
+      let n = 0;
+      for (let i = 0; i < a.length; i += 4) if (a[i] - a[i + 1] > 25 && a[i] - a[i + 2] > 20) n++;
+      return n;
+    })()`);
+  const fits = { unfit: await unfitSaid(), note: (await said()).note };
+  await pick('#tree .t-link[data-link="base_footprint"]');
+  await viewSnap(evaluate, "p0");
+  await pick('#tree .t-link[data-link="base_link"]');
+  const solid = {
+    ixx: await field("inertial.ixx"),
+    iyy: await field("inertial.iyy"),
+    izz: await field("inertial.izz"),
+  };
+  for (const k of /** @type {const} */ (["izz", "iyy", "ixx"]))
+    await type(`inertial.${k}`, solid[k] * 4);
+  const large = { box: await boxText(), ...(await said()), unfit: await unfitSaid() };
+  await pick('#tree .t-link[data-link="base_footprint"]');
+  await viewSnap(evaluate, "r0");
+  const unselected = (await said()).shown;
+  const red = [await reddish("p0"), await reddish("r0")];
+  const long = [...chassis].sort((a, b) => b - a);
+  const num = (/** @type {number} */ v) => String(Number(v.toPrecision(4)));
+  // The room that is left for rounded numbers: a hundredth of the chassis's diagonal, at each end.
+  const room = 0.01 * Math.hypot(...chassis);
+  const proof =
+    "inertia-exceeds-shapes: inertia of link 'base_link' is more than a body inside the link's shapes can have: " +
+    `along the link's x axis they reach ${num(-long[0] / 2)} to ${num(long[0] / 2)} m from the centre of mass, ` +
+    `so the inertia box can be at most ${num(Math.sqrt(3) * (long[0] + 2 * room))} m long there ` +
+    `(with ${num(room)} m allowed at each end), and it is ${num(2 * long[0])} m`;
+  out.tooLarge = {
+    before: fits,
+    box: large.box,
+    shown: large.shown,
+    note: large.note,
+    unfit: large.unfit,
+    unselected,
+    reddishPixels: red,
+  };
+  if (fits.unfit.length !== 0 || String(fits.note).includes("Red:"))
+    problems.push(`the chassis's own inertia is reported: ${JSON.stringify(fits)}`);
+  if (
+    large.box !== `${long.map((v) => num(2 * v)).join(" × ")} m` ||
+    !same(large.shown, {
+      boxes: inUrdf.inertials,
+      selected: "base_link",
+      shortened: 0,
+      unfit: 1,
+    }) ||
+    !String(large.note).endsWith(RED) ||
+    !same(large.unfit, [proof]) ||
+    !same(unselected, { boxes: inUrdf.inertials, selected: null, shortened: 0, unfit: 1 }) ||
+    !(red[1] - red[0] > 1000)
+  )
+    problems.push(
+      `four times the chassis's inertia gave ${JSON.stringify(out.tooLarge)}, expected the finding '${proof}'`,
+    );
+  await pick('#tree .t-link[data-link="base_link"]');
+  // From the geometry once more: nothing is reported, and nothing is red.
+  const v5 = await version();
+  await clickSelector(s, evaluate, '[data-action="compute-inertia"]');
+  await waitVersion(v5);
+  await sleep(150);
+  await pick('#tree .t-link[data-link="base_footprint"]');
+  await viewSnap(evaluate, "p1");
+  const mended = {
+    unfit: await unfitSaid(),
+    shown: (await said()).shown,
+    note: (await said()).note,
+    pixelsOff: await viewDiffer(evaluate, "p0", "p1"),
+  };
+  out.mended = mended;
+  if (
+    mended.unfit.length !== 0 ||
+    !same(mended.shown, { boxes: inUrdf.inertials, selected: null, shortened: 0, unfit: 0 }) ||
+    String(mended.note).includes("Red:") ||
+    mended.pixelsOff !== 0
+  )
+    problems.push(`computed from the geometry once more: ${JSON.stringify(mended)}`);
 }
 
 /**

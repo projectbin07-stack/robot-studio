@@ -156,7 +156,11 @@ un-rotated tensor is flagged by `inertia-axes` and the computed one is not.
 With the view's **Inertia** switch on, the result can be seen: the
 [inertia box](model.md#inertia-as-boxes) of a box is that box, and a
 tensor typed by hand shows at once when it is the inertia of something
-else. A new mass scales the tensor and so leaves the box as it is.
+else. A new mass scales the tensor and so leaves the box as it is. A
+tensor or a centre of mass that no body inside the link's shapes can have
+turns the box [red](model.md#red-boxes) and adds a finding as it is typed;
+_Compute inertia from geometry_ takes both away. What the builder makes
+from a template has none.
 
 ## Exports
 

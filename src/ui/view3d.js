@@ -6,6 +6,7 @@
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { DEFAULT_RGBA, drawShapes, inertiaBoxes, posesFor, roughBounds } from "../core/scene.js";
+import { unfitLinks } from "../core/inertiafit.js";
 import { loadMesh } from "./meshes.js";
 
 /** @typedef {import("../core/vfs.js").VirtualFs} VirtualFs */
@@ -34,6 +35,8 @@ THREE.Object3D.DEFAULT_UP.set(0, 0, 1);
 const SELECT_COLOR = new THREE.Color(0xff8a1f);
 /** Mass is purple: the centre of mass marker and the inertia boxes. */
 const MASS_COLOR = 0x9b5cff;
+/** An inertia that no body inside the link's shapes has: its box is red. */
+const UNFIT_COLOR = 0xe5484d;
 /** The longest inertia box that is drawn, in radii of the robot: well inside the far plane. */
 const INERTIA_REACH = 40;
 
@@ -117,6 +120,9 @@ export class RobotView {
     this.inertiaReach = 1e6;
     this.inertiaPaint = boxMaterials(MASS_COLOR, 0.2);
     this.inertiaPaintSelected = boxMaterials(SELECT_COLOR.getHex(), 0.3);
+    this.inertiaPaintUnfit = boxMaterials(UNFIT_COLOR, 0.25);
+    /** The links whose inertial no body inside their shapes has (the findings say why). @type {Set<string>} */
+    this.inertiaUnfit = new Set();
     /** @type {string | null} */
     this.selected = null;
     this.size = 0.5;
@@ -143,6 +149,12 @@ export class RobotView {
     /** Bounding boxes of loaded meshes in their file coordinates, by "link|kind|index". */
     /** @type {Map<string, { min: [number, number, number], max: [number, number, number] }>} */
     this.meshBounds = new Map();
+    /**
+     * The same meshes as they are drawn: their boxes in the frame of their shape, with the
+     * scale of the URDF. What a link's inertial is held against (core/inertiafit.js).
+     * @type {Map<string, { min: [number, number, number], max: [number, number, number] }>}
+     */
+    this.meshExtents = new Map();
 
     const ro = new ResizeObserver(() => this.resize());
     ro.observe(host);
@@ -222,6 +234,9 @@ export class RobotView {
     const gen = ++this.generation;
     this.clear();
     this.meshBounds.clear();
+    this.meshExtents.clear();
+    // What the model's findings say already; links with meshes follow (markInertia).
+    this.inertiaUnfit = unfitLinks(model.findings);
     const robot = model.report?.robot;
     const tree = model.report?.context?.tree ?? null;
     this.tree = tree;
@@ -275,6 +290,12 @@ export class RobotView {
                   max: [box.max.x, box.max.y, box.max.z],
                 });
               object.scale.multiply(new THREE.Vector3(...geom.scale));
+              const drawn = new THREE.Box3().setFromObject(object);
+              if (!drawn.isEmpty())
+                this.meshExtents.set(`${s.link}|${s.kind}|${s.index}`, {
+                  min: [drawn.min.x, drawn.min.y, drawn.min.z],
+                  max: [drawn.max.x, drawn.max.y, drawn.max.z],
+                });
               object.traverse((o) => {
                 if (!(o instanceof THREE.Mesh)) return;
                 o.castShadow = s.kind === "visual";
@@ -329,12 +350,11 @@ export class RobotView {
       holder.matrix.fromArray(box.local);
       const [sx, sy, sz] = box.size.map((v) => Math.min(v, this.inertiaReach));
       const geometry = new THREE.BoxGeometry(sx, sy, sz);
-      const fill = new THREE.Mesh(geometry, this.inertiaPaint.fill);
+      // Red from the first frame where the model's findings say so already.
+      const paint = this.inertiaUnfit.has(box.link) ? this.inertiaPaintUnfit : this.inertiaPaint;
+      const fill = new THREE.Mesh(geometry, paint.fill);
       fill.renderOrder = 8;
-      const edge = new THREE.LineSegments(
-        new THREE.EdgesGeometry(geometry),
-        this.inertiaPaint.edge,
-      );
+      const edge = new THREE.LineSegments(new THREE.EdgesGeometry(geometry), paint.edge);
       edge.renderOrder = 9;
       holder.add(fill, edge);
       g.add(holder);
@@ -576,9 +596,10 @@ export class RobotView {
   /**
    * The inertia boxes that are drawn now, and the link whose box has the colour of the
    * selection: read from the scene itself, for the page's tests.
-   * @returns {{ boxes: number, selected: string | null, shortened: number, reach: number }}
+   * @returns {{ boxes: number, selected: string | null, shortened: number, reach: number, unfit: number }}
    *   shortened: boxes that are longer than the view reaches (reach, in metres) and are
-   *   drawn that long
+   *   drawn that long; unfit: boxes in the colour of an inertial that no body inside the
+   *   link's shapes has, and the selected one when it is such a link's (its edges are)
    */
   inertiaShown() {
     const shown = this.inertiaHelpers.filter((h) => h.visible);
@@ -588,7 +609,17 @@ export class RobotView {
       selected: sel ? String(sel.userData.link) : null,
       shortened: shown.filter((h) => h.userData.shortened).length,
       reach: this.inertiaReach,
+      unfit: shown.filter((h) => h.userData.edge.material === this.inertiaPaintUnfit.edge).length,
     };
+  }
+
+  /**
+   * Which links have an inertial that no body inside their shapes has: their boxes are red.
+   * @param {Set<string>} links
+   */
+  markInertia(links) {
+    this.inertiaUnfit = links;
+    this.highlight(this.selected);
   }
 
   /**
@@ -611,11 +642,18 @@ export class RobotView {
               name === link ? SELECT_COLOR.clone().multiplyScalar(0.55) : new THREE.Color(0, 0, 0);
       });
     for (const h of this.frameHelpers) h.visible = this.opts.frames || h.userData.link === link;
-    // The selected link's box in the colour of the selection.
+    // The selected link's box in the colour of the selection; red the ones that no body
+    // inside the link's shapes has (of the selected one, the edges: both are to be seen).
     for (const h of this.inertiaHelpers) {
-      const paint = h.userData.link === link ? this.inertiaPaintSelected : this.inertiaPaint;
+      const unfit = this.inertiaUnfit.has(h.userData.link);
+      const paint =
+        h.userData.link === link
+          ? this.inertiaPaintSelected
+          : unfit
+            ? this.inertiaPaintUnfit
+            : this.inertiaPaint;
       h.userData.fill.material = paint.fill;
-      h.userData.edge.material = paint.edge;
+      h.userData.edge.material = unfit ? this.inertiaPaintUnfit.edge : paint.edge;
     }
     this.render();
   }
