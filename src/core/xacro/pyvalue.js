@@ -162,7 +162,7 @@ export function checkInt(v) {
 }
 
 /** Counts the work of multiplying, dividing or printing ints of these sizes. @param {number} bitsA @param {number} bitsB */
-export function spendInt(bitsA, bitsB) {
+function spendInt(bitsA, bitsB) {
   if (bitsA > 64 || bitsB > 64)
     spend((((bitsA >> 6) * (bitsB >> 6)) >> 4) + ((bitsA + bitsB) >> 8));
 }
@@ -254,7 +254,7 @@ export function scanFloat(s) {
  * also what keeps the conversion quick.
  * @param {bigint} v
  */
-export function intText(v) {
+function intText(v) {
   if (v >= MAX_DECIMAL || v <= -MAX_DECIMAL)
     throw new PyError(
       "ValueError",

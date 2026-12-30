@@ -236,10 +236,21 @@ export function tokenize(input) {
   let ended = false;
   let lineStart = true;
   let indented = false;
-  /** Something other than a comment stands at `i`, outside brackets. */
+  /**
+   * Something other than a comment stands at `i`, outside brackets. True
+   * when it is indented on a line after the expression's own: Python's
+   * parser meets the end of that line first, so an expression that is not
+   * complete there is the error, and only a complete one leaves the indent
+   * to complain about. The parser below decides; nothing after it is read.
+   */
   const onLine = () => {
-    if (lineStart && indented) throw new PyError("IndentationError", "unexpected indent");
+    if (lineStart && indented) {
+      if (out.length === 0) throw new PyError("IndentationError", "unexpected indent");
+      out.push({ t: "end", v: "indent", pos: i });
+      return true;
+    }
     lineStart = false;
+    return false;
   };
   while (i < src.length) {
     const c = src[i];
@@ -266,7 +277,7 @@ export function tokenize(input) {
     if (c === "\\") {
       // An indented backslash indents what follows it. One at the very start
       // of a line leaves that to the white space of the line it joins.
-      if (brackets === 0 && indented) onLine();
+      if (brackets === 0 && indented && onLine()) return out;
       if (i + 1 >= src.length) syntax("unexpected EOF while parsing");
       if (src[i + 1] !== "\n") syntax("unexpected character after line continuation character");
       i += 2;
@@ -274,7 +285,7 @@ export function tokenize(input) {
       continue;
     }
     if (brackets === 0) {
-      onLine();
+      if (onLine()) return out;
       if (ended) syntax("invalid syntax");
       begun = true;
     }
@@ -814,6 +825,8 @@ export function parseExpression(src) {
   if (toks[0].t === "end") syntax("empty expression");
   const tree = exprlist();
   if (peek().t !== "end") unexpected(peek());
+  // What follows a complete expression on a line of its own, indented.
+  if (peek().v === "indent") throw new PyError("IndentationError", "unexpected indent");
   // As xacro's safe_eval: the expression is refused whether or not the name
   // would be reached. (xacro looks at the names of the outermost code only,
   // so it lets one inside a lambda through; this does not.)

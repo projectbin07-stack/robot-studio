@@ -167,7 +167,7 @@ test("expressions give what the official xacro gives for every case of the fixtu
   const refusals = REFUSALS.reduce((n, [, , count]) => n + count, 0);
   assert.equal(refusals, 110);
   assert.equal(same, CASES.length - refusals);
-  assert.equal(ANY_VERSION.length, 2332);
+  assert.equal(ANY_VERSION.length, 2351);
   assert.equal(SINCE_312.length, 102);
   assert.equal(IN_312_313.length, 25);
 });

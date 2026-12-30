@@ -395,6 +395,20 @@ test("white space, lines and comments are read as Python's tokenizer reads them"
   assert.throws(() => py("# c\n 1"), /IndentationError: unexpected indent/);
   assert.throws(() => py("# c\n\\\n 1"), /IndentationError: unexpected indent/);
   assert.equal(py("# c\n\\\n1"), "1");
+  // An indented line after the expression's own: Python's parser meets the
+  // end of the first line before the indent, so an expression that is not
+  // complete there is a SyntaxError, and a complete one an IndentationError.
+  assert.throws(() => py("1\n 2"), /IndentationError: unexpected indent/);
+  assert.throws(() => py("1,\n 2"), /IndentationError: unexpected indent/);
+  assert.throws(() => py("[1,\n 2]\n 3"), /IndentationError: unexpected indent/);
+  assert.throws(() => py("1\n \\\n2"), /IndentationError: unexpected indent/);
+  assert.throws(() => py("1 +\n 2"), /SyntaxError: /);
+  assert.throws(() => py("not\n 1"), /SyntaxError: /);
+  assert.throws(() => py("1 if\n 1 else 2"), /SyntaxError: /);
+  assert.throws(() => py("1 +\n \\\n2"), /SyntaxError: /);
+  // What stands on the indented line is not read: its own errors are not reported.
+  assert.throws(() => py("1\n 'a"), /IndentationError: unexpected indent/);
+  assert.throws(() => py("1\n $"), /IndentationError: unexpected indent/);
   // \r\n and \r end a line as \n does, in a string too.
   assert.equal(py("(1 +\r\n 1)"), "2");
   assert.equal(py("1 + \\\r\n1"), "2");

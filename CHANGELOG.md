@@ -4,6 +4,198 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [1.5.0] - 2026-12-30
+
+Validation: software tests only; nothing here touches a robot.
+
+Until now Robot Studio's xacro was compared with the official one on whole
+robot descriptions. This release compares it at the edges too: every
+section of the xacro documentation, 2,478 expressions, 1,910 small
+documents and 2,572 YAML documents, each with the answer of the
+official xacro, Python or PyYAML stored next to it. Where the two differed,
+Robot Studio changed. What it still does not do is listed in
+[docs/xacro.md](docs/xacro.md#not-supported-honest-list) and refused with
+a message.
+
+**A file that the official xacro refuses is now refused here too.** That
+can make a xacro file fail that 1.4.0 expanded: see Changed.
+
+### Added
+
+- **`str.format` and `str.format_map` as Python does them**: numbered,
+  named and automatic fields, `{0[key]}` and `{0.attr}`, `!r` `!s` `!a`,
+  and the whole format specification (fill and alignment, sign, `z`, `#`,
+  `0`, width, `,` and `_` grouping, precision, every type), with a field
+  inside a specification (`{:{width}.{precision}f}`). Before, a field
+  could name its value and nothing else. xacro ends `${...}` at the first
+  `}`, so the template comes from a property or a YAML file.
+- **Sets**: `python.set` and `python.frozenset` with every method and
+  operator, to count what is distinct or to test membership. What would
+  show the order of a set's items is refused with a message that says to
+  sort first, because that order differs from one run of Python to the
+  next.
+- **Every name of xacro's `python` namespace**: `isinstance`, `issubclass`,
+  `type`, `hash`, `filter`, `slice`, `set` and `frozenset` are new
+  (`complex` and `vars` are there to say why they are refused).
+- **Methods and arguments that were missing**: `start` and `end` for `find`,
+  `count`, `index`, `startswith` and their relatives; arguments by name
+  wherever Python takes them (`split(sep=',')`, `enumerate(xs, start=1)`,
+  `min(xs, default=0)`, `zip(a, b, strict=True)`, `str(object=x)`);
+  `int(text, base)` for every base up to 36; `bit_length`, `is_integer`,
+  `conjugate`, `real`, `imag`, `numerator`, `denominator`; `count`,
+  `index`, `start`, `stop` and `step` of a range; the views of a dict as
+  sets (`d.keys() & other`, comparisons, `isdisjoint`); a method taken from
+  its type (`str.upper('a')`, `key=str.lower`).
+- **Expressions laid out as Python reads them**: a comment (`# ...`) and a
+  backslash at the end of a line, next to the line breaks inside brackets
+  that worked before.
+- **Names in any script**: `größe`, `длина` and `長さ` are property names
+  and names in expressions, read in the NFKC form as Python reads them.
+- **What stands around the robot element is kept**: processing
+  instructions, the DOCTYPE and the comments after the root are written to
+  the output as the official xacro writes them. Before, they were dropped.
+- **A warning for a URDF that is not well-formed XML** (`xml-not-well-formed`):
+  the file still opens, and the finding names the first thing a strict XML
+  reader stops on, with its line.
+- **The xacro documentation in the corpus**: 32 new inputs, one for each
+  section of the wiki and one for each thing a section says cannot be done.
+
+### Changed
+
+These follow the official xacro and can make a file fail that 1.4.0
+accepted. Each stops with a message that says what to change.
+
+- **A xacro file must be well-formed XML with namespaces.** A file that
+  uses `xacro:` without `xmlns:xacro="http://www.ros.org/wiki/xacro"` on
+  its root, a prefix that nothing declares, `--` inside a comment, an XML
+  declaration that is not at the very start, `]]>` in text and a reference
+  to a character that XML does not allow are errors, as they are for the
+  official xacro. A plain URDF is still read leniently, now with the
+  warning above.
+- **`xacro:attribute` and `xacro:element` need text**: a number as the
+  value or the name (`value="${1.5}"`) is an error, as the official xacro
+  fails on it; 1.4.0 wrote `1.5`. Write `${str(1.5)}`. A value that is
+  false to Python (`${0}`) gives an empty attribute, as in xacro.
+- A macro whose `params` is white space only is an error, as in xacro.
+- **Limits** (see Security): a list of more than 1,000,000 items is refused
+  (1.4.0 allowed a comprehension of 2,000,000 steps), as are text of more
+  than 5,000,000 characters and an int of more than 100,000 bits; `str()`
+  of an int of more than 4,300 digits is a `ValueError`, as in Python.
+- **Python 3.12 where the versions differ**: `python.sum([0.1] * 10)` is
+  `1.0` (it was `0.9999999999999999`, the answer of Python 3.11 and
+  earlier). The table is in [docs/xacro.md](docs/xacro.md#which-python).
+- A namespace (`${math}`) as text is refused; 1.4.0 printed `<math>`,
+  xacro prints every name it holds.
+- `zip(a, b, strict=True)` raises when the lengths differ, and `sum()` of
+  strings is a `TypeError`, as in Python; 1.4.0 ignored `strict` and joined
+  the strings. A slice of a range is a range, the views of a dict print as
+  Python prints them (`dict_items([('a', 1)])`, where 1.4.0 printed a
+  list), and a lambda prints as `<function <lambda>>`.
+- A line break in an expression outside brackets (written `&#10;` in an
+  attribute) is a `SyntaxError`, as in Python; 1.4.0 read on.
+- **YAML read as PyYAML reads it**: a tab is white space only inside a
+  quoted or a block scalar and in a comment (1.4.0 took `a:<tab>1`);
+  control characters are refused; a date with a time is the text Python
+  prints for it (`2024-05-01 10:00:00+00:00`) and a date as a key is
+  refused; a no-break space is not white space.
+- An empty CDATA section leaves nothing in the output.
+
+### Fixed
+
+- **YAML merges**: where two merged mappings hold the same key, 1.4.0 took
+  the value of the one merged last. PyYAML does not, and PyYAML 6.0.4 and
+  the releases before it do not agree with one another either. Such a
+  merge is now read as both read it where they give the same value, and
+  refused with the key and the line where they do not. The keys of a
+  merged list (`<<: [*a, *b]`) come in the order of PyYAML 6.0.4.
+- YAML: a literal block at the end of a file without a line break got one
+  added; of the keys `1`, `1.0` and `true`, which are one key to Python,
+  the last one written was kept where Python keeps the first; a carriage
+  return alone did not end a line.
+- `int('z', 36)`, `int('٣')` and `float('1_0')` were errors.
+- `'%s' % python.range(3)` was a `TypeError`.
+- A lambda with many parameters, and a call with many arguments by name,
+  were read in quadratic time: 20,000 parameters took 1.6 s and now take
+  0.1 s.
+- Deep nesting (5,000 brackets, 20,000 elements inside one another, a
+  macro that calls itself without end) ended in the JavaScript engine's
+  own "Maximum call stack size exceeded". It is now an error of the
+  document that names the limit.
+
+### Security
+
+Robot Studio runs the xacro files it is given, in the page and in the
+CLI. Two things are hardened; neither is known to have been used.
+
+- **A file can no longer take unbounded time or memory.** Everything that
+  costs either is counted, and a document that goes over a limit stops
+  with an error that names it: 10,000,000 steps for one expression and
+  50,000,000 for a document, and limits on the size of text, lists, ints,
+  the output and every kind of nesting. One expression is stopped after
+  about three seconds on a laptop at worst, a document after about ten.
+  Measured with 1.4.0 on the same laptop: `[0] * 10**8` took 21 seconds
+  and put 300 MB into an attribute, and `math.factorial(10**7)` did not
+  come back within 25 seconds. The limits are far above what a robot
+  description needs (a Universal Robots arm takes about 159,000 steps) and
+  are listed, with what the official xacro does in each case, in
+  [docs/xacro.md](docs/xacro.md#limits).
+- **Names of JavaScript's own objects are not found any more.** In 1.4.0
+  `${'x'.constructor}`, `$(arg toString)`, `$(env constructor)` and
+  `xacro.arg('valueOf')` gave a JavaScript function where Python has no
+  such name, printed as `<DOM Element: Object>` or
+  `function toString() { [native code] }`; an argument named `toString`
+  did not take its default, and an attribute named `__proto__` was dropped
+  from the output. No such function could be called from an expression,
+  and nothing was changed by it. All are now what Python gives: an
+  `AttributeError`, an undefined argument, or the name as it stands.
+
+### Not supported
+
+The list in [docs/xacro.md](docs/xacro.md#not-supported-honest-list) is
+now complete as far as the comparisons below reach, and each entry stops
+with a message: complex numbers, the order of a set's items, `nan` as a
+key or an item that is compared, `hash()` of text, a namespace used as a
+dict, case rules of text that is not ASCII, 19 functions of `math`
+(`comb`, `prod`, `isqrt`, ...), a few methods (`str.encode`,
+`int.bit_count`, `float.hex`, ...), some YAML (explicit keys, `!!set`,
+`!!binary`, `%TAG`, a merge on which PyYAML's releases differ) and a
+DOCTYPE with an internal subset. `map`, `filter`, `zip`, `enumerate` and
+`reversed` give lists, which shows when one is printed, indexed or walked
+through twice.
+
+### Verification
+
+- 428 Node tests (268 in 1.4.0); coverage of `src/core` 99.7 % lines,
+  96.8 % branches, 98.7 % functions, with thresholds enforced.
+- **Corpus**: 91 inputs (58 in 1.4.0) against the official xacro 2.1.1.
+  Of the 52 it expands, 48 are identical byte for byte, 2 differ by at
+  most one unit in the last digit of a few numbers (`sin` and `cos` of the
+  platform), and 2 are refused on purpose; the 39 it rejects are rejected
+  here.
+- **Lists of cases**, each regenerated and checked in CI with its
+  reference on Python 3.12, the expressions and documents on 3.13 as well:
+  - 2,478 expressions against the official xacro's own evaluation: 2,368
+    identical values or exceptions of the same type, 110 documented
+    refusals, each pinned by its reason;
+  - 1,910 small documents against the official xacro: 605 give the same
+    text byte for byte, 1,295 fail in both (1,181 of them are no XML to
+    expat), 10 are documented refusals;
+  - 4,000 `str.format` calls and 2,000 `%` formats against Python: all
+    identical;
+  - 5,265 method calls on text against Python: 5,167 identical, 98
+    documented refusals, all for text that is not ASCII;
+  - YAML against PyYAML 6.0.4: 129 named documents and 2,230 short ones,
+    all identical; 213 merges against PyYAML 6.0.4 and 6.0.3: 171 read as
+    both read them, 6 rejected by both, 36 refused because the two differ;
+  - the characters of an XML name, asked of expat one by one.
+- **Outside the test suite**, on the released code: about 1,016,000
+  generated expressions, 24,500 generated documents and 20,500 generated
+  YAML documents compared with the official xacro and PyYAML, with no
+  difference left that is not listed in the documentation; all 17 robot
+  types of `Universal_Robots_ROS2_Description` expand to the same bytes
+  as the official xacro; the lists of expressions and documents are the
+  same files when Python 3.11 or 3.14 writes them.
+
 ## [1.4.0] - 2026-12-29
 
 Validation: software tests only; nothing here touches a robot.

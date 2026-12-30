@@ -1990,6 +1990,10 @@ python.hash(python.frozenset([1])) == python.hash(python.frozenset([1]))
 python.hash(python.len) == python.hash(python.len)
 python.hash(('a', 1)) == python.hash(('a', 1))
 python.vars() is None
+python.NoneType
+NoneType
+python.True
+python.None
 python.complex(1, 2)
 1j
 (1) ** 0.5 + 2j
@@ -2508,6 +2512,21 @@ LAYOUT = [
     "1\n+ 1",
     "1\n2",
     "1\n 2",
+    "1 +\n 1",
+    "1 +\n\t1",
+    "1 and\n 1",
+    "not\n 1",
+    "lambda:\n 1",
+    "1 if\n 1 else 2",
+    "1 +\n 'a",
+    "1 +\n 1)",
+    "1 + # c\n 1",
+    "1 +\n  2\n 3",
+    "1\n  2\n 3",
+    "1,\n 2",
+    "[1,\n 2]\n 3",
+    "1\n \\\n2",
+    "1 +\n \\\n2",
     "(1 +\n1)",
     "[1,\n 2]",
     "[1,\n\n\n 2]",

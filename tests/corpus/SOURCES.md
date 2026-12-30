@@ -15,9 +15,20 @@ output of the official `xacro` 2.1.1 Python package, stored in
 | `features/conditionals.xacro` | `xacro:if` / `xacro:unless` values, nesting, `xacro:element`, `xacro:attribute`, mixed text, CDATA, comments, `xacro:eval-comments` |
 | `features/includes.xacro`, `features/inc/`, `features/pkgs/demo_parts/` | Relative includes, `$(find)`, `ns=` namespaces, glob includes, `optional` |
 | `features/args.xacro` | `xacro:arg` defaults and overrides, `$(arg)`, `$(eval)`, `$(optenv)`, `xacro.arg()`, `xacro.tokenize()` |
+| `features/load_yaml.xacro`, `features/yaml_values.xacro`, `features/config/` | `xacro.load_yaml()`: nested mappings by attribute and by key, the unit tags, and what PyYAML makes of scalars, keys and merges |
+| `features/comprehensions.xacro`, `features/lambda_expression.xacro` | List and dict comprehensions, generator expressions, `lambda` with defaults and by key |
+| `features/percent_format.xacro`, `features/string_methods.xacro` | `%` formatting and the methods of `str` and `tuple` |
 | `features/errors/*.xacro` | Inputs the official xacro rejects; Robot Studio must reject them too |
-| `features/lambda_expression.xacro` | A construct xacro accepts and Robot Studio deliberately does not (documented gap) |
+| `docs/*.xacro`, `docs/parts/`, `docs/pkg/` | One file for each section of the xacro documentation (https://github.com/ros/xacro/wiki), using what the section describes |
+| `docs/errors/*.xacro` | What a section of the documentation says cannot be done; rejected by both |
+| `docs/unsupported/*.xacro` | Two things the documentation lists and Robot Studio refuses on purpose: complex numbers and the order of a set's items ([docs/xacro.md](../../docs/xacro.md#not-supported-honest-list)) |
 | `examples/studio_mecanum/` | The bundled example robot, two argument sets |
+| `builder/*.urdf.xacro` | The xacro files the builder exports for its templates (seven cases), written by `scripts/builder-fixtures.js` |
+
+The golden corpus holds whole robot descriptions. What a single expression,
+a small document or a YAML file gives is checked against the official xacro,
+Python and PyYAML in lists of cases of their own: see
+[docs/xacro.md](../../docs/xacro.md#how-it-is-verified).
 
 ## Third-party robot descriptions
 

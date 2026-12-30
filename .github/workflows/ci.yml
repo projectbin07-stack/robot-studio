@@ -112,7 +112,7 @@ jobs:
         run: python scripts/format_golden.py --check
       - name: Regenerate the expected results of expressions with the official xacro and fail if they differ
         run: python scripts/expr_golden.py --check
-      - name: Regenerate what the official xacro makes of 1,875 small documents and fail if it differs
+      - name: Regenerate what the official xacro makes of the small documents of scripts/doc_golden.py and fail if it differs
         run: python scripts/doc_golden.py --check
       - name: Ask expat which characters a name may hold and fail if the reader's tables differ
         run: python scripts/xml_names.py --check
@@ -126,7 +126,8 @@ jobs:
           node --test --test-name-pattern "official xacro" tests/builder-templates.test.js
       # minidom writes a quote in text and a line end in an attribute in another
       # way since Python 3.13, which Robot Studio follows: the documents that
-      # show it are checked with that version.
+      # show it are checked with that version. (The documents and expressions
+      # that Python reads in another way since 3.12 are checked above.)
       - uses: actions/setup-python@v7
         with:
           python-version: "3.13"

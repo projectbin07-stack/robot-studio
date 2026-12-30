@@ -1101,7 +1101,8 @@ simpleClass("reversed", 1, 1, (x) => {
 klass("complex", () => {
   throw new PyError("TypeError", "complex numbers are not supported");
 });
-for (const [name, c] of classes) PYTHON.set(name, c);
+// NoneType is the class of None, and a name of no namespace: type(None) gives it.
+for (const [name, c] of classes) if (name !== "NoneType") PYTHON.set(name, c);
 // The class of a dotified dict is what xacro.dotify is.
 const YAML_DICT = klass("YamlDictWrapper", (args, kwargs) => {
   const d = new DotDict();

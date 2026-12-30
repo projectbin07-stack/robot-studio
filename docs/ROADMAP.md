@@ -247,3 +247,11 @@ simulation and for the template form losing focus.
 - Done in 1.3.0: `%` formatting as Python does it (flags, width, precision,
   `%(key)s`), checked against Python.
 - Done in 1.4.0: the methods of `str` and `tuple`, checked against Python.
+- Done in 1.5.0: the xacro documentation section by section in the corpus;
+  `str.format`, sets, the rest of the builtins and methods; XML read as
+  expat reads it and YAML as PyYAML reads it; limits on the time and
+  memory a file can take. Each checked against the official xacro, Python
+  or PyYAML ([xacro.md](xacro.md#how-it-is-verified)).
+- Next for xacro: the functions of `math` that are missing and exact
+  (`comb`, `perm`, `isqrt`, `lcm`, `prod`, `fsum`, ...), iterators that
+  are not lists, and a warning for a file that is not UTF-8.
