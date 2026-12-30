@@ -1,11 +1,11 @@
 // The three.js view: robot shapes and meshes posed by forward kinematics,
-// grid, lights, link frames, joint axes, centre of mass, visual/collision
-// switch and click selection. World frame is the model's root frame with
-// Z up (REP 103). Renders on demand.
+// grid, lights, link frames, joint axes, centre of mass, inertia boxes,
+// visual/collision switch and click selection. World frame is the model's
+// root frame with Z up (REP 103). Renders on demand.
 
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
-import { DEFAULT_RGBA, drawShapes, posesFor, roughBounds } from "../core/scene.js";
+import { DEFAULT_RGBA, drawShapes, inertiaBoxes, posesFor, roughBounds } from "../core/scene.js";
 import { loadMesh } from "./meshes.js";
 
 /** @typedef {import("../core/vfs.js").VirtualFs} VirtualFs */
@@ -20,6 +20,7 @@ THREE.Object3D.DEFAULT_UP.set(0, 0, 1);
  * @property {boolean} frames
  * @property {boolean} axes
  * @property {boolean} com
+ * @property {boolean} inertia each link's inertia as a box
  */
 
 /**
@@ -31,6 +32,28 @@ THREE.Object3D.DEFAULT_UP.set(0, 0, 1);
  */
 
 const SELECT_COLOR = new THREE.Color(0xff8a1f);
+/** Mass is purple: the centre of mass marker and the inertia boxes. */
+const MASS_COLOR = 0x9b5cff;
+/** The longest inertia box that is drawn, in radii of the robot: well inside the far plane. */
+const INERTIA_REACH = 40;
+
+/**
+ * The two materials of an inertia box. Drawn over the robot, as the centre
+ * of mass is: a box that is far smaller than its link is inside it.
+ * @param {number} color
+ * @param {number} opacity of the faces
+ */
+const boxMaterials = (color, opacity) => ({
+  fill: new THREE.MeshBasicMaterial({
+    color,
+    transparent: true,
+    opacity,
+    depthTest: false,
+    depthWrite: false,
+    side: THREE.DoubleSide,
+  }),
+  edge: new THREE.LineBasicMaterial({ color, transparent: true, depthTest: false }),
+});
 
 export class RobotView {
   /**
@@ -88,11 +111,17 @@ export class RobotView {
     this.jointHelpers = [];
     this.comMarker = new THREE.Group();
     this.overlay.add(this.comMarker);
+    /** The box that stands for a link's inertia, one group a link that has one. @type {THREE.Group[]} */
+    this.inertiaHelpers = [];
+    /** The longest side an inertia box is drawn with, in metres. */
+    this.inertiaReach = 1e6;
+    this.inertiaPaint = boxMaterials(MASS_COLOR, 0.2);
+    this.inertiaPaintSelected = boxMaterials(SELECT_COLOR.getHex(), 0.3);
     /** @type {string | null} */
     this.selected = null;
     this.size = 0.5;
     /** @type {ViewOptions} */
-    this.opts = { geometry: "visual", frames: false, axes: false, com: false };
+    this.opts = { geometry: "visual", frames: false, axes: false, com: false, inertia: false };
     this.dark = false;
     /** @type {import("../../vendor/urdf-inspector/src/core/tree.js").KinTree | null} */
     this.tree = null;
@@ -283,6 +312,37 @@ export class RobotView {
     const poses = posesFor(tree, q);
     const b = roughBounds(poses.links, shapes);
     this.size = b.radius;
+    // Inertia boxes are no part of the robot: they are not fitted into the view and not
+    // picked, and they follow their links as the frames do. A box may be any size (a tensor
+    // in other units, a mass of nearly nothing): one that is longer than the view reaches
+    // would not be seen at all, and one of 1e150 m is no number for the graphics card. Such a
+    // box is drawn as long as the view reaches; its size in numbers stays what it is.
+    this.inertiaReach = Math.min(Math.max(b.radius, 0.05) * INERTIA_REACH, 1e6);
+    for (const box of inertiaBoxes(robot)) {
+      if (!this.linkGroups.has(box.link)) continue; // a link that is not in the tree is not drawn
+      const g = new THREE.Group();
+      g.matrixAutoUpdate = false;
+      g.userData.link = box.link;
+      g.userData.shortened = box.size[0] > this.inertiaReach;
+      const holder = new THREE.Group();
+      holder.matrixAutoUpdate = false;
+      holder.matrix.fromArray(box.local);
+      const [sx, sy, sz] = box.size.map((v) => Math.min(v, this.inertiaReach));
+      const geometry = new THREE.BoxGeometry(sx, sy, sz);
+      const fill = new THREE.Mesh(geometry, this.inertiaPaint.fill);
+      fill.renderOrder = 8;
+      const edge = new THREE.LineSegments(
+        new THREE.EdgesGeometry(geometry),
+        this.inertiaPaint.edge,
+      );
+      edge.renderOrder = 9;
+      holder.add(fill, edge);
+      g.add(holder);
+      g.userData.fill = fill;
+      g.userData.edge = edge;
+      this.inertiaHelpers.push(g);
+      this.overlay.add(g);
+    }
     this.buildHelpers(tree);
     this.setPose(q);
     if (!opts.keepCamera) {
@@ -299,10 +359,16 @@ export class RobotView {
 
   clear() {
     for (const child of [...this.robot.children]) this.robot.remove(child);
-    for (const h of [...this.frameHelpers, ...this.jointHelpers]) this.overlay.remove(h);
+    for (const h of [...this.frameHelpers, ...this.jointHelpers, ...this.inertiaHelpers])
+      this.overlay.remove(h);
+    for (const h of this.inertiaHelpers) {
+      h.userData.fill.geometry.dispose();
+      h.userData.edge.geometry.dispose();
+    }
     this.linkGroups.clear();
     this.frameHelpers = [];
     this.jointHelpers = [];
+    this.inertiaHelpers = [];
     this.comMarker.clear();
     this.selected = null;
   }
@@ -395,7 +461,7 @@ export class RobotView {
     if (!this.tree) return;
     const p = posesFor(this.tree, q);
     for (const [name, m] of p.links) this.linkGroups.get(name)?.matrix.fromArray(m);
-    for (const g of this.frameHelpers) {
+    for (const g of [...this.frameHelpers, ...this.inertiaHelpers]) {
       const m = p.links.get(g.userData.link);
       if (m) g.matrix.fromArray(m);
     }
@@ -501,9 +567,28 @@ export class RobotView {
     });
     for (const h of this.frameHelpers) h.visible = this.opts.frames;
     for (const h of this.jointHelpers) h.visible = this.opts.axes;
+    for (const h of this.inertiaHelpers) h.visible = this.opts.inertia;
     this.comMarker.visible = this.opts.com && this.comMarker.children.length > 0;
     this.highlight(this.selected);
     this.render();
+  }
+
+  /**
+   * The inertia boxes that are drawn now, and the link whose box has the colour of the
+   * selection: read from the scene itself, for the page's tests.
+   * @returns {{ boxes: number, selected: string | null, shortened: number, reach: number }}
+   *   shortened: boxes that are longer than the view reaches (reach, in metres) and are
+   *   drawn that long
+   */
+  inertiaShown() {
+    const shown = this.inertiaHelpers.filter((h) => h.visible);
+    const sel = shown.find((h) => h.userData.fill.material === this.inertiaPaintSelected.fill);
+    return {
+      boxes: shown.length,
+      selected: sel ? String(sel.userData.link) : null,
+      shortened: shown.filter((h) => h.userData.shortened).length,
+      reach: this.inertiaReach,
+    };
   }
 
   /**
@@ -526,6 +611,12 @@ export class RobotView {
               name === link ? SELECT_COLOR.clone().multiplyScalar(0.55) : new THREE.Color(0, 0, 0);
       });
     for (const h of this.frameHelpers) h.visible = this.opts.frames || h.userData.link === link;
+    // The selected link's box in the colour of the selection.
+    for (const h of this.inertiaHelpers) {
+      const paint = h.userData.link === link ? this.inertiaPaintSelected : this.inertiaPaint;
+      h.userData.fill.material = paint.fill;
+      h.userData.edge.material = paint.edge;
+    }
     this.render();
   }
 

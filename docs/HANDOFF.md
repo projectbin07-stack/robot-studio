@@ -63,7 +63,8 @@ src/core/                      DOM-free, tested in Node, coverage-gated
   zip.js                       zip reader (stored + deflate, CRC-32)
   paths.js                     forward-slash path helpers, glob
   model.js                     loadModel(): xacro -> urdf-inspector report -> findings with files, meshes
-  scene.js                     what the 3D view draws: shapes, colours, poses, sliders, bounds
+  scene.js                     what the 3D view draws: shapes, colours, poses, sliders, bounds, inertia boxes
+  inertiabox.js                a mass and a tensor as the solid box with the same moments
   examples.js                  bundled example catalogue and exampleFs()
   canonical.js                 canonical XML comparison for the golden tests
   zipwrite.js                  stored zip writer (package export)
@@ -246,6 +247,20 @@ taken.
   `document.body.dataset.handles` (JSON: joint, mode, hover, dragging, where
   the handles are in the canvas) is what the `--gizmo` scenario reads; the
   buttons are `button[data-gizmo="move" | "rotate" | "off"]`.
+- The inertia boxes: `src/core/inertiabox.js` is the maths,
+  `inertiaBoxes()` in `src/core/scene.js` places them, and the view keeps
+  them in `inertiaHelpers`, in the overlay and not in the robot: so
+  **Fit view** and the click selection do not see them. They are posed
+  with the link frames in `setPose()`, and the handles take them along in
+  `capture()`. A box is drawn at most `inertiaReach` long (40 radii of the
+  robot, and never more than 1e6 m): three.js logs an error for a geometry
+  of 1e150 m, and a box beyond the far plane would not be seen.
+  `document.body.dataset.inertia` (JSON: how many boxes are drawn, the link
+  whose box has the material of the selection, how many are drawn shorter
+  than they are; absent when the switch is off) is read from the scene and
+  is what the
+  `--inertia` scenario reads, with `#opt-inertia`, `#hint-inertia` and
+  `[data-key="inertial.box"]`.
 - Screenshots in `docs/img/live/` come from the Pages workflow's
   `screenshots` job: download the `docs-screenshots` artifact of a deploy,
   look at each picture, then copy it. Do not commit ones you have not seen.

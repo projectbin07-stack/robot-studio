@@ -37,13 +37,14 @@ test("URL state round-trips and rejects junk", () => {
   st.frames = true;
   st.axes = true;
   st.com = true;
+  st.inertia = true;
   st.q = { joint2: -0.5, joint1: 0.25, zero: 0 };
   st.args = { prefix: "arm_" };
   st.theme = "dark";
   const qs = encodeState(st);
   assert.equal(
     qs,
-    "s=rrbot&sel=j%3Ajoint1&g=both&fr=1&ja=1&com=1&q=joint1%3A0.25%2Cjoint2%3A-0.5&a=prefix%3Aarm_&theme=dark",
+    "s=rrbot&sel=j%3Ajoint1&g=both&fr=1&ja=1&com=1&ib=1&q=joint1%3A0.25%2Cjoint2%3A-0.5&a=prefix%3Aarm_&theme=dark",
   );
   /** State with its two dictionaries as plain objects, to compare. @param {ReturnType<typeof defaultState>} s */
   const plain = (s) => ({ ...s, q: { ...s.q }, args: { ...s.args } });
@@ -61,7 +62,7 @@ test("URL state round-trips and rejects junk", () => {
   assert.equal(encodeState({ ...files, source: "builder" }), "s=builder");
   assert.equal(decodeState("s=files").source, "files");
   const junk = decodeState(
-    "s=evil&sel=x:y&g=wire&q=a:NaN,:1,b:1e9,ok:2&a=bad name:1,x:<script>,y:fine&theme=pink&fr=2",
+    "s=evil&sel=x:y&g=wire&q=a:NaN,:1,b:1e9,ok:2&a=bad name:1,x:<script>,y:fine&theme=pink&fr=2&ib=yes",
   );
   assert.deepEqual(plain(junk), { ...plain(defaultState()), q: { ok: 2 }, args: { y: "fine" } });
   assert.equal(decodeState("sel=l:base_link").selected?.kind, "link");

@@ -393,8 +393,8 @@ export class OriginGizmo {
   }
 
   /**
-   * What is below the joint in the view (links, their frames, the markers of
-   * their joints), each with the matrix it has now.
+   * What is below the joint in the view (links, their frames and inertia
+   * boxes, the markers of their joints), each with the matrix it has now.
    * @param {GizmoTarget} t
    */
   capture(t) {
@@ -405,7 +405,7 @@ export class OriginGizmo {
       const g = this.view.linkGroups.get(name);
       if (g) matrices.set(g, g.matrix.clone());
     }
-    for (const g of this.view.frameHelpers)
+    for (const g of [...this.view.frameHelpers, ...this.view.inertiaHelpers])
       if (below.has(g.userData.link)) matrices.set(g, g.matrix.clone());
     for (const g of this.view.jointHelpers) {
       const child = this.view.tree?.joints.get(g.userData.joint)?.child;

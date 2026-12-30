@@ -60,7 +60,9 @@ reference>`, `<transmission>`/`<ros2_control>` joint names, frame names in
 - its parent joint or a selected joint: name, type, parent link (re-parent;
   the link keeps its place in the world), origin xyz/rpy, axis, limits;
 - inertial: mass (scales the tensor), centre of mass, the six tensor terms,
-  _Compute inertia from geometry_;
+  the box that they amount to (**As a box**, not a field: the size of the
+  [inertia box](model.md#inertia-as-boxes) that the view's **Inertia**
+  switch draws), _Compute inertia from geometry_;
 - each visual and collision: shape (box, cylinder, sphere, mesh), size,
   origin, colour.
 
@@ -120,9 +122,10 @@ development machine._
 
 Limits: the handles move and turn **joint origins** only (the origins of
 visuals, collisions and inertials have their fields); one axis at a time
-(no dragging in a plane, no free turning); the centre of mass marker and
-the findings follow when the drag is let go, not during it; which handles
-are shown is not remembered after a reload.
+(no dragging in a plane, no free turning); the inertia boxes go with their
+links during a drag, the centre of mass marker and the findings follow
+when the drag is let go; which handles are shown is not remembered after a
+reload.
 
 How it is checked: `tests/builder-gizmo.test.js` has the geometry (the
 pointer's place along a line and around an axis for random lines, rays and
@@ -149,6 +152,11 @@ centre, the `<inertial>` frame is not rotated, and the tensor is rotated
 from the shape frame with urdf-inspector's `rotateTensor`, so a wheel whose
 cylinder is rolled by pi/2 gets `iyy = m r^2 / 2`. The tests check that the
 un-rotated tensor is flagged by `inertia-axes` and the computed one is not.
+
+With the view's **Inertia** switch on, the result can be seen: the
+[inertia box](model.md#inertia-as-boxes) of a box is that box, and a
+tensor typed by hand shows at once when it is the inertia of something
+else. A new mass scales the tensor and so leaves the box as it is.
 
 ## Exports
 
