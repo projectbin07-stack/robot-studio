@@ -51,6 +51,10 @@
     }
   },
   {
+    "id": "feature-yaml-values",
+    "entry": "tests/corpus/features/yaml_values.xacro"
+  },
+  {
     "id": "feature-comprehensions",
     "entry": "tests/corpus/features/comprehensions.xacro"
   },

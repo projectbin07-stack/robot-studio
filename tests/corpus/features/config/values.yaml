@@ -1,0 +1,41 @@
+# Values that depend on how PyYAML reads a scalar, a key or a merge.
+ints: [12, -0x1f, 010, 1:30, 1_000, 0b101, +7]
+floats: [1.5, -1:30.5, 1.0e+3, .5, 1e3, 190:20:30.15, .inf, -.INF, .NaN]
+words: [yes, No, TRUE, off, y, n, ~, null, Null, "yes", '~']
+tagged:
+  int_text: !!int "17"
+  float_of_int: !!float 3
+  text_of_int: !!str 42
+  null_of_text: !!null anything
+  bool_any_case: !!bool TrUe
+  bare: ! "0x10"
+  octal: !!int 0o17
+  degrees: !degrees 90
+  radians: !radians pi/2
+dates:
+  day: 2001-12-14
+  time: 2001-12-14 21:59:43
+  zone: 2001-12-14t21:59:43.10-05:00
+  utc: 2001-12-14 1:02:03Z
+  text: "2001-12-14"
+  not_a_date: 2001-1-1
+plain: one
+  two
+
+  three
+folded: >
+  a
+  b
+keys:
+  1: int
+  1.0: float
+  true: bool
+  '1': text
+defaults: &defaults {type: revolute, effort: 10, x: 0}
+arm:
+  <<: *defaults
+  effort: 20
+both: {<<: [*defaults, {extra: 1}], z: 5}
+joints:
+  - &first {name: a, limit: 1}
+  - {<<: *first, name: b}
