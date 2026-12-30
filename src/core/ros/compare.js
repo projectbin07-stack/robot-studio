@@ -233,12 +233,15 @@ export function compareRecordings(a, b) {
     }
   } else notes.push("one of the recordings has no odometry.csv (firmware ODOMETRY)");
   let wheelSamples = 0;
+  /** @type {"wheel_state" | "joint_states" | null} what the wheel speeds were compared through */
+  let wheelSource = null;
   const wa = a.wheelState;
   const wb = b.wheelState;
   const wheelColumns = ["fl", "fr", "rl", "rr"].flatMap((w) => [`velocity_${w}`, `count_${w}`]);
   const allWheels = (/** @type {Table} */ t) => wheelColumns.every((c) => t.columns.includes(c));
   if (wa && wb && allWheels(wa) && allWheels(wb)) {
     wheelSamples = wa.rows;
+    wheelSource = "wheel_state";
     const ta = Array.from(wa.col.t_us, (v) => v / 1e6);
     /** @type {Table} */
     const wbt = { ...wb, col: { ...wb.col, t: Float64Array.from(wb.col.t_us, (v) => v / 1e6) } };
@@ -260,7 +263,12 @@ export function compareRecordings(a, b) {
     const jb = b.jointStates;
     const common = ja.columns.filter((c) => c.startsWith("vel:") && jb.columns.includes(c));
     if (common.length === 0) notes.push("no wheel joints in common: wheel speeds not compared");
+    else if (wa && wb)
+      notes.push(
+        "wheel_state.csv lacks some of its columns in one of the recordings: joint velocities are compared in its place",
+      );
     wheelSamples = common.length ? ja.rows : 0;
+    wheelSource = common.length ? "joint_states" : null;
     for (const c of common) {
       const cur = { i: 0 };
       fields.push(
@@ -273,5 +281,5 @@ export function compareRecordings(a, b) {
       );
     }
   } else notes.push("no wheel telemetry in one of the recordings: wheel speeds not compared");
-  return { samples, seconds, wheelSamples, fields, notes };
+  return { samples, seconds, wheelSamples, wheelSource, fields, notes };
 }

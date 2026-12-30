@@ -126,11 +126,29 @@ const xmlText = (s) =>
 const pyString = (s) => JSON.stringify(s);
 
 /**
- * A YAML scalar: plain where the text is a plain word, else in double
- * quotes as JSON writes them, which YAML reads the same way.
+ * Characters that JSON writes as they are and a YAML reader does not take
+ * so inside double quotes: DEL and the C1 controls are refused, U+0085,
+ * U+2028 and U+2029 are line breaks (folded into a space), U+FEFF is a
+ * byte order mark, U+FFFE and U+FFFF are no characters.
+ */
+const NOT_YAML = /[\u007f-\u009f\u2028\u2029\ufeff\ufffe\uffff]/g;
+
+/**
+ * A YAML scalar that reads back as the string it was made from: plain
+ * where the text is a plain word that YAML takes for a string, else in
+ * double quotes as JSON writes them, which YAML reads the same way. Of the
+ * words that start with a letter, YAML 1.1 and 1.2 give another meaning to
+ * these, in any case: a link may be called "null" or "off".
  * @param {string} s
  */
-const yamlScalar = (s) => (/^[A-Za-z_][A-Za-z0-9_./-]*$/.test(s) ? s : JSON.stringify(s));
+export function yamlScalar(s) {
+  if (/^[A-Za-z_][A-Za-z0-9_./-]*$/.test(s) && !/^(null|true|false|yes|no|on|off|y|n)$/i.test(s))
+    return s;
+  return JSON.stringify(s).replace(
+    NOT_YAML,
+    (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, "0")}`,
+  );
+}
 
 /** Text for a Markdown code span: no backtick and no control character. @param {string} s */
 const mdCode = (s) => s.replace(/[`\u0000-\u001f\u007f]/g, " ");

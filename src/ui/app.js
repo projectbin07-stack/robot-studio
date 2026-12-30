@@ -24,7 +24,13 @@ import {
   generate,
   validateParams,
 } from "../core/builder/templates.js";
-import { PACKAGE_NAME_RE, exportXacro, packageStem, packageZip } from "../core/builder/export.js";
+import {
+  PACKAGE_NAME_RE,
+  exportXacro,
+  packageStem,
+  packageZip,
+  safeFileName,
+} from "../core/builder/export.js";
 import { mecanumConfig } from "../core/builder/drive.js";
 import { AUTOSAVE_KEY, decodeAutosave, encodeAutosave } from "../core/builder/storage.js";
 import { addChild, addSensor, collisionFromVisual } from "../core/builder/actions.js";
@@ -1064,13 +1070,18 @@ function download(name, data, type) {
   $("export-note").textContent = `Exported ${name} (${size} bytes).`;
   document.body.dataset.lastExport = name;
 }
+/**
+ * The robot's name as the start of a file name, as the package export writes it.
+ * @param {{ name: string }} doc
+ */
+const fileStem = (doc) => safeFileName(doc.name, "robot");
 $("btn-export-urdf").addEventListener("click", () => {
-  if (editor) download(`${editor.doc.name}.urdf`, toUrdf(editor.doc), "application/xml");
+  if (editor) download(`${fileStem(editor.doc)}.urdf`, toUrdf(editor.doc), "application/xml");
 });
 $("btn-export-xacro").addEventListener("click", () => {
   if (!editor) return;
   const x = exportXacro(editor.doc);
-  download(`${editor.doc.name}.urdf.xacro`, x.text, "application/xml");
+  download(`${fileStem(editor.doc)}.urdf.xacro`, x.text, "application/xml");
   if (!x.parametrised)
     $("export-note").textContent +=
       " Not parametrised: the robot is not exactly a template's output.";
@@ -1078,7 +1089,7 @@ $("btn-export-xacro").addEventListener("click", () => {
 $("btn-export-toml").addEventListener("click", () => {
   if (!editor) return;
   const t = mecanumConfig(editor.model);
-  if (t.ok) download(`${editor.doc.name}.toml`, t.toml, "application/toml");
+  if (t.ok) download(`${fileStem(editor.doc)}.toml`, t.toml, "application/toml");
   else $("export-note").textContent = t.reason;
 });
 $("btn-export-package").addEventListener("click", async () => {

@@ -239,9 +239,15 @@ function replayReport(res) {
  */
 function compareReport(cmp, simulated) {
   const f = (/** @type {number | null} */ v, d = 4) => (v === null ? "-" : v.toFixed(d));
+  const wheels =
+    cmp.wheelSource === "wheel_state"
+      ? `${cmp.wheelSamples} WHEEL_STATE samples`
+      : cmp.wheelSource === "joint_states"
+        ? `${cmp.wheelSamples} JointState samples`
+        : "wheel speeds not compared";
   const lines = [
     `SIMULATION vs ${simulated ? "a SIMULATED recording (not a robot)" : "the recording"}: the recording's command schedule run on the simulator`,
-    `compared  ${cmp.samples} ODOMETRY samples over ${f(cmp.seconds, 2)} s; ${cmp.wheelSamples} WHEEL_STATE samples`,
+    `compared  ${cmp.samples} ODOMETRY samples over ${f(cmp.seconds, 2)} s; ${wheels}`,
     "field            RMS diff   max diff   final (recording / simulation)",
   ];
   for (const r of cmp.fields)

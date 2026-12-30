@@ -130,7 +130,10 @@ the LiDAR link's position and yaw, against the obstacles **taller than the
 LiDAR's height above the floor** (a box lower than the scan plane is not
 seen, but the robot still collides with it). Returns closer than the
 minimum range are dropped. A partial fan from a Gazebo tag is centred where
-the tag puts it (`angle_min`, `angle_increment` in the recording).
+the tag puts it (`angle_min`, `angle_increment` in the recording). What a
+Gazebo tag asks for is taken within what the settings allow (2,000 beams,
+60 m, 1 m of noise, 50 Hz): a model that asks for a million beams gets
+2,000, and the HUD and `summary.json` say that its values were limited.
 Defaults: lidar-slam-lab's (180 beams over 360°, 8 m, 0.02 m noise, 3 %
 dropouts) plus 0.12 m minimum range and 10 Hz.
 
@@ -326,6 +329,10 @@ minutes) writes:
 | `world.json`          |            | the world                                                                                                                                                                                             |
 | `summary.json`        |            | robot, world, route, seed, changed settings, sensor parameters and sources, distance, collisions, errors, map precision, notes                                                                        |
 
+A recording that is read back (replay, comparison, bag export) is read
+with limits on times, names and sizes:
+[ros2.md](ros2.md#a-recording-from-someone-else).
+
 All times are simulated seconds from the start (`t_us` is the firmware's
 32-bit microsecond clock, starting at 0). Since 0.4 the scans header also
 carries the LiDAR's `mount` in the base frame (x, y, z, yaw), and
@@ -345,7 +352,10 @@ set".
 ## Settings
 
 Defaults in `src/core/sim/settings.js`; set in the page (Sensors, drive and
-estimators), with `--set` in the CLI, or stored in the document / link:
+estimators), with `--set` in the CLI, or stored in the document / link.
+Each has a range, and a key that is not in this table is refused as
+unknown, from a link as from the command line (a link's `ss` that is
+refused is ignored with a note, and the defaults are used):
 
 | Key                                                                                    | Default                         |                                                                                   |
 | -------------------------------------------------------------------------------------- | ------------------------------- | --------------------------------------------------------------------------------- |

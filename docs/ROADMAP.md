@@ -252,6 +252,12 @@ simulation and for the template form losing focus.
   expat reads it and YAML as PyYAML reads it; limits on the time and
   memory a file can take. Each checked against the official xacro, Python
   or PyYAML ([xacro.md](xacro.md#how-it-is-verified)).
+- Done in 1.6.0: files from someone else. Exported packages, simulation
+  settings, recordings, scans, archives, the local server and the speed
+  sent to a robot, each read with a file in mind that was written to do
+  harm, fixed and tested ([SECURITY.md](../SECURITY.md),
+  `tests/hostile-input.test.js`); the live view leaves out scans it cannot
+  keep up with.
 - Next for xacro: the functions of `math` that are missing and exact
   (`comb`, `perm`, `isqrt`, `lcm`, `prod`, `fsum`, ...), iterators that
   are not lists, and a warning for a file that is not UTF-8.

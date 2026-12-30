@@ -36,6 +36,7 @@ import {
 import { bagFrames, recordingToBag } from "../src/core/ros/bag.js";
 import { ReplaySession } from "../src/core/ros/replay.js";
 import { compareRecordings, runSchedule, scheduleOf } from "../src/core/ros/compare.js";
+import { printable } from "../src/core/printable.js";
 import { VirtualFs } from "../src/core/vfs.js";
 import { listZip } from "../src/core/zip.js";
 import { isSafeEntryPath, writeZip } from "../src/core/zipwrite.js";
@@ -47,7 +48,9 @@ import {
   packageStem,
   packageZip,
   safeFileName,
+  yamlScalar,
 } from "../src/core/builder/export.js";
+import { parseYaml } from "../src/core/yaml.js";
 
 /** @typedef {import("../src/core/builder/document.js").RobotDoc} RobotDoc */
 
@@ -235,7 +238,111 @@ test("exported package: a link's name is a string in the RViz configuration, wha
   assert.equal(await fixedFrame("a # b"), '"a # b"');
   assert.equal(await fixedFrame("*anchor"), '"*anchor"');
   assert.equal(await fixedFrame('a"b'), '"a\\"b"');
-  assert.equal(await fixedFrame("true"), "true");
+  // A word that YAML reads as something other than a string is a link's name here.
+  for (const word of ["true", "False", "null", "NULL", "Yes", "NO", "on", "Off", "y", "N"])
+    assert.equal(await fixedFrame(word), `"${word}"`, word);
+  assert.equal(await fixedFrame("truex"), "truex");
+  assert.equal(await fixedFrame("nullable/frame"), "nullable/frame");
+
+  // Read back by a YAML reader (the one behind xacro.load_yaml, which follows
+  // PyYAML), a name is the string it was: no word is a boolean or a null, no
+  // character ends the scalar, and none is one that a reader refuses or folds.
+  /** @param {string} name */
+  const readBack = (name) =>
+    /** @type {Map<string, unknown>} */ (parseYaml(`k: ${yamlScalar(name)}\n`)).get("k");
+  const words = [
+    ..."true false null yes no on off y n ~ 1 1.5 1e3 0x1F 0o17 .inf .nan 2001-01-01 1:30 <<".split(
+      " ",
+    ),
+    "",
+    " ",
+    " a ",
+    "a b",
+    "a: b",
+    "- a",
+    "? a",
+    "a #b",
+    "#a",
+    "&a",
+    "*a",
+    "!a",
+    "|",
+    ">",
+    "%a",
+    "@a",
+    "`a",
+    "[a]",
+    "{a: b}",
+    "a,b",
+    "'a'",
+    '"a"',
+    "a\\b",
+    "a\\",
+    "a\tb",
+    "a\nb",
+    "a\rb",
+    "a\r\nb",
+    "a\u0000b",
+    "a\u001bb",
+    "a\u007fb",
+    "a\u0085b",
+    "a\u009bb",
+    "a\u00a0b",
+    "a\u2028b",
+    "a\u2029b",
+    "\ufeffa",
+    "a\ufffeb",
+    "a\uffffb",
+    "\\\u2028",
+    "é",
+    "机器人",
+    "a\u{1f600}b",
+  ];
+  for (const w of words)
+    for (const s of [w, w.toUpperCase(), `${w}x`, `x${w}`])
+      assert.equal(readBack(s), s, JSON.stringify(s));
+  // And 2,000 names made of the characters that matter to YAML.
+  let seed = 4242;
+  const rnd = () => {
+    seed = (seed + 0x6d2b79f5) | 0;
+    let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+  const alphabet = [
+    ..."abN01_-./:#,[]{}&*!|>'\"%@`~?<= \\",
+    "\t",
+    "\n",
+    "\r",
+    "\u0000",
+    "\u001b",
+    "\u007f",
+    "\u0085",
+    "\u009b",
+    "\u2028",
+    "\u2029",
+    "\ufeff",
+    "\uffff",
+    "é",
+    "\u{1f600}",
+  ];
+  for (let i = 0; i < 2000; i++) {
+    let s = "";
+    for (let n = 1 + Math.floor(rnd() * 6); n > 0; n--)
+      s += alphabet[Math.floor(rnd() * alphabet.length)];
+    assert.equal(readBack(s), s, JSON.stringify(s));
+  }
+  // In the file of a package, too.
+  for (const link of ["null", "Yes", "a\u2028b", "a\u0085b", "a\u007fb", "off"]) {
+    const p = await buildPackage(robotNamed("r", link));
+    const text = String(p.files.find((f) => f.path.endsWith("display.rviz"))?.data);
+    const config = /** @type {Map<string, any>} */ (parseYaml(text));
+    assert.equal(
+      config.get("Visualization Manager").get("Global Options").get("Fixed Frame"),
+      link,
+      JSON.stringify(link),
+    );
+  }
 });
 
 test("exported package: only mesh files are copied, under names that are file names", async () => {
@@ -772,8 +879,8 @@ test("recording tables: times are times, names have a length, and a header canno
   );
   // Without the option, a table is read as before.
   assert.equal(parseCsv("t,x\n-5,1\n", "f.csv", ["t"]).col.t[0], -5);
-  // A header of 100,000 names over 100,000 lines of one value had 80 GB set aside
-  // before the first line was read and refused.
+  // A header of 100,000 names over 100,000 lines of one value asked for 80 GB
+  // (8 bytes for every column and row) before the first line was read and refused.
   const wide = Array.from({ length: 100000 }, (_, i) => `c${i}`).join(",");
   const t0 = performance.now();
   assert.throws(
@@ -964,9 +1071,61 @@ test("a recording's summary cannot break the bag export or raise the work of a r
     c2.fields.some((f) => f.field.startsWith("wheel_state.")),
     false,
   );
+  // The joint velocities stand in for the wheel telemetry, and the result says so
+  // (1.5.0 stopped here with a TypeError).
+  assert.equal(c2.wheelSource, "joint_states");
+  assert.equal(c2.fields.filter((f) => f.field.startsWith("joint_states.")).length, 4);
+  assert.ok(c2.notes.some((n) => /wheel_state\.csv lacks some of its columns/.test(n)));
+  assert.equal(cmp.wheelSource, "wheel_state");
+  assert.equal(
+    cmp.notes.some((n) => /lacks some/.test(n)),
+    false,
+  );
+  // Without wheel telemetry and without joint states, nothing of the wheels is compared.
+  const { "wheel_state.csv": _w, "joint_states.csv": _j, ...rest } = files;
+  const bare = compareRecordings(parseRecording(rest), plain);
+  assert.equal(bare.wheelSource, null);
+  assert.ok(bare.notes.some((n) => /wheel speeds not compared/.test(n)));
   const noCmd = parseRecording({
     ...files,
     "trajectory.csv": files["trajectory.csv"].replace("cmd_vy", "other"),
   });
   assert.equal(scheduleOf(noCmd).t.length, 0);
+});
+
+// ---------------------------------------------------------------- terminal
+
+test("what the command line writes to a terminal: control characters are shown, not sent", () => {
+  // Ordinary text is written as it is, in any script.
+  for (const text of [
+    "",
+    "wrote out/robot.urdf\n",
+    "a\tb\n",
+    "lines\r\nfrom a Windows file\r\n",
+    "größe, 机器人, робот, 🤖 and a\u0301 combining accent\n",
+    "  ERROR xacro-error  (a.xacro:4)\n      XML parsing error\n",
+  ])
+    assert.equal(printable(text), text);
+  // Sequences a terminal obeys, from a name in a model, a recording or a folder.
+  assert.equal(printable("link '\u001b[2J\u001b[H'"), "link '\\x1b[2J\\x1b[H'");
+  assert.equal(printable("\u001b]0;title\u0007"), "\\x1b]0;title\\x07");
+  assert.equal(printable("\u009b31mred"), "\\x9b31mred", "a C1 control opens a sequence too");
+  assert.equal(printable("ok\rfail"), "ok\\x0dfail", "a line is not written over");
+  assert.equal(printable("a\r\r\nb"), "a\\x0d\r\nb");
+  assert.equal(printable("a\u0000b\u0008c\u007fd"), "a\\x00b\\x08c\\x7fd");
+  assert.equal(printable("form\u000cfeed\u000b"), "form\\x0cfeed\\x0b");
+  // Characters that turn the order of text around, which make one name read as another.
+  assert.equal(printable("gpj.\u202eexe"), "gpj.\\u202eexe");
+  assert.equal(printable("\u2066a\u2069"), "\\u2066a\\u2069");
+  // No character a terminal acts on is left, whatever the text.
+  let all = "";
+  for (let c = 0; c < 0x3000; c++) all += String.fromCharCode(c);
+  const shown = printable(all);
+  for (const ch of shown) {
+    const c = ch.charCodeAt(0);
+    const control = (c < 0x20 && c !== 9 && c !== 10) || (c >= 0x7f && c <= 0x9f);
+    const bidi = (c >= 0x202a && c <= 0x202e) || (c >= 0x2066 && c <= 0x2069);
+    assert.ok(!control && !bidi, `U+${c.toString(16)}`);
+  }
+  assert.ok(shown.includes("\t") && shown.includes("\n") && shown.includes("\u200b"));
 });

@@ -50,7 +50,7 @@ export const isTextFile = (path) => {
 /**
  * A text without its XML comments. One pass over the text: a pattern that
  * looks for the end of every "<!--" takes time with the square of the
- * length when there is no end to find (8.6 s for 160 kB of "<!--").
+ * length when there is no end to find (8 s for 160,000 characters of "<!--").
  * @param {string} xml
  */
 function withoutComments(xml) {
@@ -81,7 +81,7 @@ export function packageName(xml) {
  * Whether a text has a tag <robot ... name=...>: its root, for a robot
  * description. The first 64 "<robot" are looked at, and 4096 characters of
  * each tag, so that the time is bounded whatever the text is (one pattern
- * over the whole text took 3.8 s for 160 kB of "<robot ").
+ * over the whole text took over 3 s for 160,000 characters of "<robot ").
  * @param {string} text
  */
 function hasNamedRobot(text) {

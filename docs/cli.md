@@ -132,7 +132,9 @@ mecanum: Four-wheel mecanum base
 default), xacro, a mecanum-kinematics TOML (four-wheel mecanum bases) or a
 ROS 2 description package (`-f package -o name.zip`; CI builds such
 packages with colcon in `ros:humble-ros-base`). Details in
-[builder.md](builder.md).
+[builder.md](builder.md), also on what a package is called and which files
+of an opened model are copied into it
+([Names in exported files](builder.md#names-in-exported-files)).
 
 ```console
 $ node bin/robot-studio.js new diff --set camera=true -o bot.urdf
@@ -171,7 +173,10 @@ wrote     run-bag/ (ROS 2 bag: 33003 messages, 12332877 bytes of MCAP, labelled 
 `--bag DIR` on `sim` (or `bag <recording> -o DIR`) writes the run as a ROS 2
 bag (MCAP); the Python companion `robot-studio-bag` turns a bag recorded on
 a robot into a recording; `replay` runs a recording through the
-estimators; `compare` runs its `/cmd_vel` schedule on the simulator. Below,
+estimators; `compare` runs its `/cmd_vel` schedule on the simulator. A
+recording is read with limits, listed in
+[ros2.md](ros2.md#a-recording-from-someone-else); one that breaks them is
+refused with a message and exit code 2. Below,
 all on the simulated run above, so the comparison only shows how closely
 the simulator reproduces itself from the recorded commands:
 
@@ -243,7 +248,29 @@ The server listens on 127.0.0.1 only and serves the page's own files. Stop it
 with Ctrl+C.
 ```
 
+"The page's own files" are the ones the GitHub Pages deploy publishes:
+`index.html`, `styles.css`, `src/core/`, `src/ui/`, `vendor/` and
+`examples/` (`SERVED` in `src/node/serve.js`). Nothing else of the folder
+the server runs from is served: not `.git`, `node_modules`, `package.json`
+or the tests (before 1.6.0 the whole folder was). It answers `GET` and
+`HEAD`, and only requests made to `127.0.0.1`, `localhost` or `[::1]`: a
+request with another `Host` gets 403, so that a page on some other site
+cannot read the server through a name that points to 127.0.0.1.
+
 ## Exit codes
 
 0 no errors (and no warnings with `--strict`), 1 warnings with `--strict`,
 2 xacro failed or the model has errors, 3 usage or file error.
+
+A file that cannot be written (its folder does not exist, there is no
+permission, a folder stands where the file should) is a file error: one
+line on standard error and exit code 3.
+
+## What is printed
+
+Names and text from a model, a recording or a folder are printed as they
+are. Written to a terminal, the characters a terminal acts on are written
+out instead (`\x1b` for the escape character, likewise the other control
+characters and the characters that reverse the order of text), so that a
+link's name cannot clear the screen, change the window's title or make one
+file name read as another. Output to a file or a pipe is not changed.

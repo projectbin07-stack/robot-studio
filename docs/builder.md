@@ -92,6 +92,53 @@ un-rotated tensor is flagged by `inertia-axes` and the computed one is not.
 The differential template has no TOML export: mecanum-kinematics models
 four-wheel mecanum bases only, and a differential base is not one.
 
+### Names in exported files
+
+A robot's name, and the names of its links, joints and mesh files, come
+from the model, and a model may come from anyone. In an exported package
+they are data everywhere:
+
+- **The package's name** is made from the robot's as
+  [REP 144](https://www.ros.org/reps/rep-0144.html) asks: lower case
+  letters and digits with single `_` between them, a letter first, at most
+  80 characters of the robot's name, then `_description` (`R2-D2` gives
+  `r2_d2_description`; a name with nothing usable gives
+  `robot_description`). The page's field and `packageName` take another
+  name.
+- **File names** keep letters, digits, `_`, `-` and `.`; anything else
+  becomes `_`, and a note says so when the robot's name is not a file name.
+  No name can put a file outside the package's folder, and the zip writer
+  refuses a path that would.
+- **The launch file** has the package and the URDF file as Python string
+  literals of those safe names. Before 1.6.0 the robot's name stood there
+  as it was, and a robot called `r"+str(print("x"))[:0]+"` ran that code
+  on `ros2 launch`.
+- **The RViz configuration** has the root link as a YAML string that reads
+  back as the link's name: in quotes unless it is a plain word, and a
+  plain word that YAML takes for something else (`null`, `true`, `Yes`,
+  `off`) is quoted too. Before 1.6.0 a root link called `null` was written
+  as YAML's null, not as a name. `package.xml` and the URDF have names as
+  XML text, the README in a code span.
+- **Meshes**: of the files a model names as its meshes, only those with a
+  mesh extension are copied (`.stl`, `.dae`, `.obj`, `.glb`, `.gltf`,
+  `.ply`), under names that are file names. A mesh the model names by a
+  path outside the robot's own folder is copied too, and a note lists what
+  came from elsewhere, to be checked before the package is shared. Before
+  1.6.0 `export -f package` copied whatever file a `<mesh filename>` named,
+  a private key as readily as a mesh.
+- **Comments**: `--` cannot stand inside an XML comment, so a template
+  robot whose name contains `--` gets `this_file.urdf.xacro` in the header
+  of its xacro export where the file's name would be. Before 1.6.0 that
+  export was not well-formed XML and neither the official xacro nor Robot
+  Studio could read it back.
+
+CI exports `tests/fixtures/hostile_names.urdf`, a model whose robot name
+is such Python and whose link names are YAML that says something else,
+builds the package with colcon, loads its launch file with `ros2 launch`
+(the word the name would print must not appear, and a control launch file
+with the name written as code must print it) and reads the RViz
+configuration with a YAML parser (the fixed frame must be the root link).
+
 ## From the command line
 
 ```console

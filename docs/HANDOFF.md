@@ -33,6 +33,10 @@ in [docs/README.md](README.md).
   performance budget, upstream fixes released and the pins moved, the
   first-run panel and guided example, `robot-studio studio`. Status in
   [ROADMAP.md](ROADMAP.md#milestone-5-release-polish-v100-done).
+- After 1.0: 1.1 to 1.5 brought Robot Studio's xacro to what the official
+  one does, case by case ([xacro.md](xacro.md#how-it-is-verified)); 1.6
+  went through everything that reads a file or a message from someone else
+  ([Files from someone else](#files-from-someone-else)).
 - Validation: software tests; simulation (model output, labelled
   simulated, including bags, replays and comparisons made from it);
   hardware none.
@@ -273,6 +277,50 @@ taken.
   letting the client drain before its service calls. A live view on a real
   robot over a slow link could see the same delay; rosbridge's own
   `queue_length` / throttling on the robot side is the place to bound it.
+  In 1.6.0 the other half was measured: the live session ran scan matching
+  for every scan as it came, 43 ms each on the development machine against
+  25 ms between the fake server's scans (it replays at four times real
+  time), so the client was always behind, and by many seconds on a loaded
+  runner (the test took 15 s on Linux when it passed, and timed out once
+  after the 1.5.0 merge). `LiveSession.onScan` now leaves out the scans of
+  the half period after each one it uses (`SCAN_REST`); the test takes
+  about half a second locally. Do not take that rule out to "use every
+  scan": the map does not need them, and the page cannot afford them.
+
+## Files from someone else
+
+A model, a recording, an archive or a link may be written to do harm.
+`tests/hostile-input.test.js` holds one test for each thing such a file
+could do before 1.6.0, and [SECURITY.md](../SECURITY.md) lists them. When
+you add code that reads a file or a message, or writes a file from one:
+
+- **A name is data.** A robot's, link's, joint's, frame's or column's name
+  goes into a generated file through the helper for that file's format
+  (`pyString`, `yamlScalar`, `xmlText`, `mdCode`, `safeFileName`,
+  `packageStem` in `builder/export.js`), never by string concatenation.
+  The zip writer refuses a path that would leave its folder.
+- **A dictionary keyed by such a name** is made with `dict()`
+  (`src/core/dict.js`) or is a `Map`: `{}` has `constructor` and
+  `__proto__` already. Settings are merged only into fields the defaults
+  have (`Object.hasOwn`).
+- **Every count, size, time and distance has a limit**, checked where the
+  value is read (`LIMITS` in `ros/msgs.js`, the constants at the top of
+  `ros/recording.js`, `LIMITS` in `sim/settings.js`), and what a model's
+  Gazebo tags ask for is clamped to the settings' ranges
+  (`clampSetting`).
+- **A loop over cells, steps or items ends because of the code, not the
+  data.** lidar-slam-lab's `integrateScan` walks a ray to its end, however
+  far that is; Robot Studio calls `integrateWithinGrid` in
+  `sim/estimators.js` instead, which stops at the edge of the map and
+  gives the same map.
+- **A regular expression that runs on a whole file** has no two
+  quantifiers that can share the same characters; `vfs.js` scans with
+  `indexOf` where it used to.
+- **What is sent to a robot** goes through `DeadmanGate.limited()`, which
+  has the ceiling.
+- **The local server** serves `SERVED` (the Pages list) to its own names.
+  A new top-level file the page needs must be added to both that list and
+  the Pages workflow.
 
 ## How the simulation hangs together
 

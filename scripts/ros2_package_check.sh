@@ -61,7 +61,11 @@ for pkg in $(ls src); do
     xacro "$x" > /tmp/expanded.urdf
     check_urdf /tmp/expanded.urdf
   done
-  ros2 launch "$pkg" display.launch.py --show-args > /tmp/launch.log 2>&1
+  if ! ros2 launch "$pkg" display.launch.py --show-args > /tmp/launch.log 2>&1; then
+    cat /tmp/launch.log
+    echo "ros2 launch could not load the launch file of $pkg"
+    exit 1
+  fi
   cat /tmp/launch.log
   if grep -q "INJECTED" /tmp/launch.log; then
     echo "a name of the model ran as code when the launch file of $pkg was loaded"

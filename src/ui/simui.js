@@ -14,6 +14,7 @@ import {
 import { ROUTES, routeSpeeds } from "../core/sim/routes.js";
 import { normalizeSettings, settingsDiff } from "../core/sim/settings.js";
 import { imuModelFromCalibration } from "../core/sim/imu.js";
+import { safeFileName } from "../core/builder/export.js";
 import { writeZip } from "../core/zipwrite.js";
 import { parseRecording } from "../core/ros/recording.js";
 import { recordingToBag } from "../core/ros/bag.js";
@@ -241,7 +242,7 @@ export function initSim(host) {
     a.href = URL.createObjectURL(
       new Blob([/** @type {BlobPart} */ (zip)], { type: "application/zip" }),
     );
-    a.download = `${session.robot.name}-simulation.zip`;
+    a.download = `${safeFileName(session.robot.name, "robot")}-simulation.zip`;
     a.click();
     note(
       `Recording of ${session.sim.t.toFixed(1)} simulated seconds (${Object.keys(files).length} files, ${zip.length} bytes). Simulation output; layout in docs/simulation.md.`,

@@ -115,8 +115,9 @@ export function parseCsv(data, name, required = [], opts = {}) {
     if (!columns.includes(r)) throw new RecordingError(`${name}: no column ${r}`);
   const rows = lines.length - 1;
   // A line of n columns holds n - 1 commas: a file too short for its header
-  // is refused before a column is made for it, which a header of 100,000
-  // names over 100,000 empty lines would otherwise have 80 GB set aside for.
+  // is refused before a column is made for it. Memory is set aside for
+  // every column and row: 10,000 names over 10,000 lines of one value, 0.1
+  // MB of text, took 770 MB before the first line was read and refused.
   if (rows * (columns.length - 1) > all.length)
     throw new RecordingError(
       `${name}: ${columns.length} columns in the header, and lines too short to hold them`,
