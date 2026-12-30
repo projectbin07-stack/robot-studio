@@ -22,7 +22,7 @@ import { importUrdf, toUrdf } from "../src/core/builder/urdf.js";
 import { Editor, modelFromDoc } from "../src/core/builder/editor.js";
 import { generate } from "../src/core/builder/templates.js";
 import { buildPackage, exportXacro, packageZip } from "../src/core/builder/export.js";
-import { deepEqual, guessSensor } from "../src/core/builder/document.js";
+import { clone, deepEqual, guessSensor } from "../src/core/builder/document.js";
 import {
   mecanumConfig,
   mecanumForward,
@@ -240,6 +240,68 @@ test("xacro export: parametrised for template documents, plain after manual edit
     const cmp = compareXml(toUrdf(d), serializeXml(r.root));
     assert.ok(cmp.equal && cmp.maxUlps === 0, JSON.stringify(cmp.firstDifference));
   }
+});
+
+test("exports are well-formed XML whatever the robot is called: no name ends a comment", () => {
+  // A template's name may hold "-", and "--" may not stand inside an XML comment:
+  // the xacro export named the file in its header, and neither the official xacro
+  // nor Robot Studio could read what was exported for a robot called "a--b".
+  for (const name of ["a--b", "a---b", "x-", "a-b", "_--", "a--"]) {
+    for (const id of ["mecanum", "diff", "arm"]) {
+      const doc = generate(id, { name });
+      const x = exportXacro(doc);
+      assert.equal(x.parametrised, true);
+      const fs = new VirtualFs();
+      fs.addText("/p/r.urdf.xacro", x.text);
+      const r = expandXacro("/p/r.urdf.xacro", fs, {});
+      assert.equal(r.root.attrs.name, name);
+      const cmp = compareXml(toUrdf(doc), serializeXml(r.root));
+      assert.ok(cmp.equal && cmp.maxUlps === 0, `${id} ${name}`);
+      assert.equal(
+        x.text.includes(`xacro ${name}.urdf.xacro use_`),
+        !name.includes("--"),
+        "the header names the file where it can",
+      );
+    }
+  }
+  // A comment made from other text: the header of a URDF, and the one of a
+  // document that is no template's output any more.
+  const doc = generate("mecanum", { name: "a--b" });
+  for (const comment of [
+    "a--b",
+    "a---b",
+    "--",
+    "-",
+    "ends with -",
+    "-->",
+    "x --> <evil/> <!-- y",
+    "plain",
+  ]) {
+    const text = toUrdf(doc, { comment });
+    const parsed = parseXml(text);
+    assert.equal(parsed.name, "robot", comment);
+    assert.equal(parsed.attrs.name, "a--b");
+    assert.equal((text.match(/<!--/g) ?? []).length, 1, comment);
+    assert.equal(
+      text.includes("<evil"),
+      comment.includes("<evil"),
+      "text of the comment, not an element",
+    );
+    assert.equal(
+      parsed.children.some((c) => c.name === "evil"),
+      false,
+      comment,
+    );
+  }
+  assert.match(toUrdf(doc, { comment: "plain" }), /^<\?xml version="1.0" \?>\n<!-- plain -->\n/);
+  assert.match(toUrdf(doc, { comment: "a---b-" }), /\n<!-- a- - -b- -->\n/);
+  const edited = clone(doc);
+  /** @type {any} */ (edited).template.id = "odd--id-";
+  edited.links[0].name = "renamed";
+  const plain = exportXacro(edited);
+  assert.equal(plain.parametrised, false);
+  assert.match(plain.text, /from the 'odd- -id-' template/);
+  assert.equal(parseXml(plain.text).name, "robot");
 });
 
 test("ROS 2 package: files, a readable zip, meshes copied and re-pointed", async () => {

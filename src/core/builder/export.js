@@ -2,6 +2,12 @@
 // and a ROS 2 description package (zip). The package is a plain ament_cmake
 // package with the URDF, an RViz launch file and config; its meshes are the
 // mesh files the document refers to, copied from the opened files.
+//
+// A model may come from someone else, and its names end up in files that
+// are run (the launch file is Python) and in the paths of an archive. So
+// no name of the model is written into those as it stands: files are named
+// by safeFileName(), and what goes into Python, YAML, XML or Markdown is
+// written as that language quotes it. Only mesh files are copied.
 
 import { toUrdf, docToElement } from "./urdf.js";
 import { templateXacro } from "./templates.js";
@@ -60,8 +66,95 @@ export const PACKAGE_NAME_RE = /^[a-z][a-z0-9_]*$/;
  * @property {string[]} notes
  */
 
-/** @param {string} s */
-const xmlText = (s) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+/**
+ * The part of a package's name that comes from the robot's name, as REP 144
+ * asks of a package name: lower case letters and digits, single "_" between
+ * them, a letter first. At most 80 characters, so that the package's folder
+ * is a name every file system takes; "robot" where nothing is left.
+ * @param {string} name
+ * @returns {string}
+ */
+export function packageStem(name) {
+  const s = name
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "_")
+    .replace(/^[^a-z]+/, "")
+    .slice(0, 80)
+    .replace(/_+$/, "");
+  return s || "robot";
+}
+
+/** File types that are copied into a package as meshes (what ROS tools load from a URDF). */
+export const MESH_EXTENSIONS = Object.freeze([".stl", ".dae", ".obj", ".glb", ".gltf", ".ply"]);
+
+/**
+ * A file name from a name that came with the model: letters, digits, "_",
+ * "-" and "." stay, anything else becomes "_", and it does not start with
+ * a dot. A name with a "/" or a quote in it can then neither leave the
+ * folder it is written to nor end the string it is quoted in.
+ * @param {string} name
+ * @param {string} fallback when no letter or digit is left
+ * @returns {string}
+ */
+export function safeFileName(name, fallback) {
+  let s = name.replace(/[^A-Za-z0-9_.-]/g, "_").replace(/^\.+/, "");
+  if (s.length > 100) {
+    // A long name is cut in front of its extension, which says what the file is.
+    const ext = /\.[A-Za-z0-9]{1,8}$/.exec(s)?.[0] ?? "";
+    s = s.slice(0, 100 - ext.length) + ext;
+  }
+  return /[A-Za-z0-9]/.test(s) ? s : fallback;
+}
+
+/** Characters that XML 1.0 has no way to write. */
+const NOT_XML = /[\u0000-\u0008\u000b\u000c\u000e-\u001f\ufffe\uffff]/g;
+
+/** Text of an XML element or of an attribute in double quotes. @param {string} s */
+const xmlText = (s) =>
+  s
+    .replace(NOT_XML, "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+
+/**
+ * A string as Python source: JSON's quoting is Python's too (the same
+ * escapes, and neither ends a string at any other character).
+ * @param {string} s
+ */
+const pyString = (s) => JSON.stringify(s);
+
+/**
+ * Characters that JSON writes as they are and a YAML reader does not take
+ * so inside double quotes: DEL and the C1 controls are refused, U+0085,
+ * U+2028 and U+2029 are line breaks (folded into a space), U+FEFF is a
+ * byte order mark, U+FFFE and U+FFFF are no characters.
+ */
+const NOT_YAML = /[\u007f-\u009f\u2028\u2029\ufeff\ufffe\uffff]/g;
+
+/**
+ * A YAML scalar that reads back as the string it was made from: plain
+ * where the text is a plain word that YAML takes for a string, else in
+ * double quotes as JSON writes them, which YAML reads the same way. Of the
+ * words that start with a letter, YAML 1.1 and 1.2 give another meaning to
+ * these, in any case: a link may be called "null" or "off".
+ * @param {string} s
+ */
+export function yamlScalar(s) {
+  if (/^[A-Za-z_][A-Za-z0-9_./-]*$/.test(s) && !/^(null|true|false|yes|no|on|off|y|n)$/i.test(s))
+    return s;
+  return JSON.stringify(s).replace(
+    NOT_YAML,
+    (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, "0")}`,
+  );
+}
+
+/** Text for a Markdown code span: no backtick and no control character. @param {string} s */
+const mdCode = (s) => s.replace(/[`\u0000-\u001f\u007f]/g, " ");
+
+/** The folder of a path ("/" for a file at the top). @param {string} path */
+const folderOf = (path) => path.replace(/\/[^/]*$/, "") || "/";
 
 /**
  * Files of a ROS 2 description package for the document.
@@ -71,14 +164,7 @@ const xmlText = (s) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>
  */
 export async function buildPackage(input, opts = {}) {
   const doc = clone(input);
-  const pkg =
-    opts.packageName ??
-    `${
-      doc.name
-        .toLowerCase()
-        .replace(/[^a-z0-9_]/g, "_")
-        .replace(/^[^a-z]+/, "") || "robot"
-    }_description`;
+  const pkg = opts.packageName ?? `${packageStem(doc.name)}_description`;
   if (!PACKAGE_NAME_RE.test(pkg))
     throw new RangeError(
       `'${pkg}' is not a valid ROS package name (lower case letters, digits and _, starting with a letter)`,
@@ -94,6 +180,10 @@ export async function buildPackage(input, opts = {}) {
   /** @type {Map<string, string>} resolved path -> package path */
   const copied = new Map();
   const used = new Set();
+  // The folder that holds the opened file's folder: urdf/ and meshes/ of one robot.
+  const home = folderOf(folderOf(entry));
+  /** @type {string[]} files copied from elsewhere by a path that the model gives */
+  const elsewhere = [];
   for (const link of doc.links)
     for (const s of [...link.visuals, ...link.collisions]) {
       const g = s.geometry;
@@ -109,7 +199,15 @@ export async function buildPackage(input, opts = {}) {
       }
       let rel = copied.get(res.path);
       if (rel === undefined) {
-        const base = res.path.split("/").pop() ?? "mesh";
+        // Only meshes: a model that names another file as its mesh does not get it packed.
+        const ext = (/\.[^./]*$/.exec(res.path)?.[0] ?? "").toLowerCase();
+        if (!MESH_EXTENSIONS.includes(ext)) {
+          notes.push(
+            `mesh '${g.filename}' of link '${link.name}' was not copied (${ext ? `a ${ext} file` : "a file without an extension"}: only ${MESH_EXTENSIONS.join(", ")} are copied into a package); the URDF still refers to it`,
+          );
+          continue;
+        }
+        const base = safeFileName(res.path.split("/").pop() ?? "", `mesh${ext}`);
         rel = base;
         for (let k = 2; used.has(rel); k++)
           rel = base.replace(/(\.[^.]*)?$/, (ext) => `_${k}${ext}`);
@@ -121,15 +219,31 @@ export async function buildPackage(input, opts = {}) {
         }
         files.push({ path: `${pkg}/meshes/${rel}`, data: bytes });
         copied.set(res.path, rel);
+        if (
+          !g.filename.startsWith("package://") &&
+          !res.path.startsWith(home.endsWith("/") ? home : `${home}/`)
+        )
+          elsewhere.push(res.path);
       }
       g.filename = `package://${pkg}/meshes/${rel}`;
     }
 
+  if (elsewhere.length)
+    notes.push(
+      `${elsewhere.length} mesh file(s) were copied from outside ${home}, by a path that the model gives: ${elsewhere.slice(0, 5).join(", ")}${elsewhere.length > 5 ? ", ..." : ""}. Check that they belong to this robot before sharing the package.`,
+    );
+
   const robot = doc.name;
+  // The files are named by the robot, in a form that is a file name.
+  const stem = safeFileName(robot, "robot");
+  if (stem !== robot)
+    notes.push(
+      `the robot's name ${JSON.stringify(robot)} is not a file name: its files are urdf/${stem}.urdf`,
+    );
   const hasMeshes = copied.size > 0;
-  files.push({ path: `${pkg}/urdf/${robot}.urdf`, data: toUrdf(doc) });
+  files.push({ path: `${pkg}/urdf/${stem}.urdf`, data: toUrdf(doc) });
   const x = exportXacro(input);
-  if (x.parametrised) files.push({ path: `${pkg}/urdf/${robot}.urdf.xacro`, data: x.text });
+  if (x.parametrised) files.push({ path: `${pkg}/urdf/${stem}.urdf.xacro`, data: x.text });
   else
     notes.push(
       "no xacro file: the robot is not exactly a template's output (see the xacro export)",
@@ -205,8 +319,8 @@ from launch_ros.actions import Node
 
 
 def generate_launch_description():
-    share = get_package_share_directory("${pkg}")
-    with open(os.path.join(share, "urdf", "${robot}.urdf"), encoding="utf-8") as f:
+    share = get_package_share_directory(${pyString(pkg)})
+    with open(os.path.join(share, "urdf", ${pyString(`${stem}.urdf`)}), encoding="utf-8") as f:
         robot_description = f.read()
     gui = LaunchConfiguration("gui")
     return LaunchDescription(
@@ -263,7 +377,7 @@ Visualization Manager:
       Enabled: true
       Name: TF
   Global Options:
-    Fixed Frame: ${fixed}
+    Fixed Frame: ${yamlScalar(fixed)}
   Tools:
     - Class: rviz_default_plugins/Interact
     - Class: rviz_default_plugins/MoveCamera
@@ -281,7 +395,7 @@ Visualization Manager:
     path: `${pkg}/README.md`,
     data: `# ${pkg}
 
-Robot description of \`${robot}\`, generated by
+Robot description of \`${mdCode(robot)}\`, generated by
 [Robot Studio](https://github.com/projectbin07-stack/robot-studio) ${VERSION}.
 
 \`\`\`bash
@@ -291,7 +405,7 @@ source install/setup.bash
 ros2 launch ${pkg} display.launch.py
 \`\`\`
 
-Contents: \`urdf/${robot}.urdf\`${x.parametrised ? ` and the parametrised \`urdf/${robot}.urdf.xacro\`` : ""}${hasMeshes ? ", meshes in `meshes/`" : ""}${toml.ok ? ", a [mecanum-kinematics](https://github.com/projectbin07-stack/mecanum-kinematics) config in `config/`" : ""}, \`launch/display.launch.py\` (robot_state_publisher, joint_state_publisher(_gui), RViz) and \`rviz/display.rviz\`.
+Contents: \`urdf/${stem}.urdf\`${x.parametrised ? ` and the parametrised \`urdf/${stem}.urdf.xacro\`` : ""}${hasMeshes ? ", meshes in `meshes/`" : ""}${toml.ok ? ", a [mecanum-kinematics](https://github.com/projectbin07-stack/mecanum-kinematics) config in `config/`" : ""}, \`launch/display.launch.py\` (robot_state_publisher, joint_state_publisher(_gui), RViz) and \`rviz/display.rviz\`.
 
 Set the maintainer and licence in \`package.xml\` before publishing.
 The model is software-generated: check masses, dimensions and joint

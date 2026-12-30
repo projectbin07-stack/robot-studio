@@ -2,10 +2,16 @@
 // file:// URLs). Used by `robot-studio studio` (the one-command local launch
 // for connecting to a robot) and by scripts/serve.js (development). It
 // listens on 127.0.0.1 only: nothing on the network can reach it.
+//
+// A page of any site that is open in the same browser can, though: it can
+// send requests to 127.0.0.1, and a site whose name is made to resolve to
+// 127.0.0.1 (DNS rebinding) can read the answers too. So the server answers
+// only to its own names, and serves only what the page is made of: not the
+// clone's .git folder, its package.json or whatever else lies next to it.
 
 import { createServer } from "node:http";
 import { readFile } from "node:fs/promises";
-import { extname, join, normalize, resolve, sep } from "node:path";
+import { extname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 /** The repository (or installed package) root: index.html, src/, vendor/, examples/. */
@@ -32,7 +38,26 @@ export const TYPES = {
 };
 
 /**
- * Map a request path to a file under root, or null when it leaves the root.
+ * What the page is made of: two files and four folders, the same that the
+ * public site serves (.github/workflows/pages.yml).
+ */
+export const SERVED = Object.freeze([
+  "index.html",
+  "styles.css",
+  "src/core/",
+  "src/ui/",
+  "vendor/",
+  "examples/",
+]);
+
+/** One part of a served path: a plain name. Not "..", not a dot-file, no backslash, colon or space. */
+const PART = /^[A-Za-z0-9_][A-Za-z0-9_.+-]*$/;
+/** Names that Windows opens as devices in any folder, with any extension. */
+const DEVICE = /^(con|prn|aux|nul|com[0-9]|lpt[0-9])(\.|$)/i;
+
+/**
+ * Map a request path to a file of the page under root, or null for
+ * anything else.
  * @param {string} root
  * @param {string} urlPath the request's pathname (percent-encoded)
  * @returns {string | null}
@@ -44,12 +69,36 @@ export function resolveRequest(root, urlPath) {
   } catch {
     return null;
   }
-  if (decoded.includes("\0")) return null;
-  const rel = normalize(decoded).replace(/^[\\/]+/, "");
-  const path = join(root, rel === "" || rel === "." ? "index.html" : rel);
-  if (!path.startsWith(root + sep) && path !== root) return null;
-  return path;
+  if (decoded === "/") decoded = "/index.html";
+  if (!decoded.startsWith("/")) return null;
+  const parts = decoded.slice(1).split("/");
+  if (!parts.every((s) => PART.test(s) && !s.endsWith(".") && !DEVICE.test(s))) return null;
+  const rel = parts.join("/");
+  if (!SERVED.some((s) => (s.endsWith("/") ? rel.startsWith(s) : rel === s))) return null;
+  return join(root, ...parts);
 }
+
+/**
+ * Whether a request's Host header is one of the server's own names. A page
+ * of another site that reaches this server through a name of its own
+ * (DNS rebinding) sends that name.
+ * @param {unknown} host
+ */
+export function ownHost(host) {
+  if (typeof host !== "string") return false;
+  return ["127.0.0.1", "localhost", "[::1]"].includes(
+    host.replace(/:[0-9]{1,5}$/, "").toLowerCase(),
+  );
+}
+
+/** Sent with every answer. */
+const HEADERS = Object.freeze({
+  "cache-control": "no-cache",
+  // A file is what its extension says, and only this server's own page embeds it.
+  "x-content-type-options": "nosniff",
+  "cross-origin-resource-policy": "same-origin",
+  "referrer-policy": "no-referrer",
+});
 
 /**
  * Start serving `root` on 127.0.0.1. With `port` 0 the system picks a free
@@ -60,22 +109,35 @@ export function resolveRequest(root, urlPath) {
 export async function startServer(opts = {}) {
   const root = opts.root ?? PAGE_ROOT;
   const server = createServer(async (req, res) => {
-    const url = new URL(req.url ?? "/", "http://localhost");
-    const path = resolveRequest(root, url.pathname);
-    if (path === null) {
-      res.writeHead(403).end();
+    if (!ownHost(req.headers.host)) {
+      res
+        .writeHead(403, HEADERS)
+        .end("this server answers to 127.0.0.1 and localhost only, from this computer");
       return;
     }
-    try {
-      const body = await readFile(path);
-      res.writeHead(200, {
-        "content-type": TYPES[extname(path)] ?? "application/octet-stream",
-        "cache-control": "no-cache",
-      });
-      res.end(body);
-    } catch {
-      res.writeHead(404).end("not found");
+    if (req.method !== "GET" && req.method !== "HEAD") {
+      res.writeHead(405, { ...HEADERS, allow: "GET, HEAD" }).end();
+      return;
     }
+    // The path is what comes before "?" or "#"; resolveRequest() refuses the rest.
+    const path = resolveRequest(root, (req.url ?? "/").split(/[?#]/)[0]);
+    let body = null;
+    if (path !== null)
+      try {
+        body = await readFile(path);
+      } catch {
+        // not a file of the page
+      }
+    if (path === null || body === null) {
+      res.writeHead(404, HEADERS).end("not found");
+      return;
+    }
+    res.writeHead(200, {
+      ...HEADERS,
+      "content-type": TYPES[extname(path)] ?? "application/octet-stream",
+      "content-length": body.length,
+    });
+    res.end(req.method === "HEAD" ? undefined : body);
   });
   const first = opts.port ?? 8000;
   const tries = Math.max(1, opts.tries ?? 1);

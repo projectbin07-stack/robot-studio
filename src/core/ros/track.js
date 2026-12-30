@@ -17,6 +17,7 @@ import {
 } from "../sim/estimators.js";
 import { DEFAULT_ESTIMATORS } from "../sim/estimators.js";
 import { History, HISTORY_SECONDS } from "../sim/session.js";
+import { dict } from "../dict.js";
 
 /** @typedef {import("../sim/se2.js").Pose2} Pose2 */
 /** @typedef {import("../sim/estimators.js").Estimators} Estimators */
@@ -75,7 +76,7 @@ export class Track {
     /** @type {Pose2 | null} */
     this.lastScanPose = null;
     /** @type {Record<string, number>} */
-    this.q = {};
+    this.q = dict();
     this.t = 0;
     this.scans = 0;
     /** @type {string[]} */

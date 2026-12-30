@@ -10,10 +10,27 @@ const DOS_TIME = 0;
 const DOS_DATE = (0 << 9) | (1 << 5) | 1;
 
 /**
+ * A path that every unpacker keeps inside the folder it unpacks into:
+ * relative, with forward slashes, and no "..", "." or empty part.
+ * @param {string} path
+ */
+export function isSafeEntryPath(path) {
+  return (
+    path !== "" &&
+    !/^[A-Za-z]:/.test(path) &&
+    !/[\\\u0000-\u001f\u007f]/.test(path) &&
+    path.split("/").every((part) => part !== "" && part !== "." && part !== "..")
+  );
+}
+
+/**
  * @param {{ path: string, data: Uint8Array | string }[]} files paths with forward slashes
  * @returns {Uint8Array}
  */
 export function writeZip(files) {
+  for (const f of files)
+    if (!isSafeEntryPath(f.path))
+      throw new RangeError(`not a path for an archive: ${JSON.stringify(f.path)}`);
   const enc = new TextEncoder();
   /** @type {Uint8Array[]} */
   const chunks = [];

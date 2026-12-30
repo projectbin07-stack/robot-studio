@@ -9,6 +9,7 @@
 import { Track } from "./track.js";
 import * as M from "./msgs.js";
 import { compose, inverse } from "../sim/se2.js";
+import { dict } from "../dict.js";
 
 /** @typedef {import("./rosbridge.js").RosbridgeClient} RosbridgeClient */
 /** @typedef {import("../sim/robot.js").SimRobot} SimRobot */
@@ -26,8 +27,20 @@ export const LIVE_TOPICS = Object.freeze({
 });
 
 /**
+ * After a scan that the estimators took c ms for, the scans of the next
+ * SCAN_REST x c ms are counted and left out (see onScan).
+ */
+export const SCAN_REST = 0.5;
+/** The longest such rest, ms: a stopped clock or a suspended page must not blind the view. */
+export const SCAN_REST_MAX_MS = 1000;
+/** Most frames kept from /tf and /tf_static together; a robot has tens. */
+export const MAX_FRAMES = 4096;
+
+/**
  * @typedef {object} TopicStats
  * @property {number} count accepted messages
+ * @property {number} skipped accepted scans that were left out of the map: they
+ *   came faster than the estimators take them
  * @property {number} rejected messages that failed the checks
  * @property {number} last ms (clock) of the last accepted one, -Infinity before
  * @property {number[]} times recent arrival times, for the rate
@@ -62,6 +75,10 @@ export class LiveSession {
     const lidar = opts.robot?.sensors.find((s) => s.kind === "lidar2d") ?? null;
     this.urdfMount = lidar ? lidar.planar : null;
     this.lidarHeight = lidar ? lidar.height : 0.2;
+    /** ms (clock) before which a scan is left out */
+    this.scanRestUntil = -Infinity;
+    /** ms the estimators took for the last scan they were given */
+    this.scanCost = 0;
     this.track = new Track({
       mount: this.urdfMount ?? { x: 0, y: 0, theta: 0 },
       lidarHeight: this.lidarHeight,
@@ -83,6 +100,7 @@ export class LiveSession {
       /** @type {TopicStats} */
       const st = (this.topics[topic] = {
         count: 0,
+        skipped: 0,
         rejected: 0,
         last: -Infinity,
         times: [],
@@ -110,6 +128,7 @@ export class LiveSession {
         ),
       );
     };
+    this.scanTopic = /** @type {string} */ (names.scan);
     sub("tf_static", (m) => this.onTf(M.tfMessage(m), true));
     sub("tf", (m) => this.onTf(M.tfMessage(m), false));
     sub("odom", (m) => this.onOdom(M.odometry(m)));
@@ -181,6 +200,10 @@ export class LiveSession {
    */
   onTf(list, isStatic) {
     for (const tr of list) {
+      const known = isStatic ? this.staticTf.has(tr.child) : this.dynamicTf.has(tr.child);
+      // A frame is kept for as long as the session lasts: their number has a limit.
+      if (!known && this.staticTf.size + this.dynamicTf.size >= MAX_FRAMES)
+        throw new M.MessageError(`more than ${MAX_FRAMES} frames`);
       if (isStatic) this.staticTf.set(tr.child, { parent: tr.parent, t: tr.t, q: tr.q });
       else
         this.dynamicTf.set(tr.child, {
@@ -280,16 +303,32 @@ export class LiveSession {
           ? "the URDF (no /tf_static path)"
           : "none: the LiDAR is drawn at the base";
     }
+    // Scans that come faster than the estimators take them are left out, so
+    // that the view shows the robot where it is and not where it was when the
+    // scan at the head of a growing queue was taken. A connection holds what
+    // was sent during the work (megabytes of it on Linux), so the scans that
+    // follow a slow one arrive all at once and later than they were taken:
+    // after a scan that took c ms, the scans of the next SCAN_REST x c ms are
+    // counted and dropped, which passes over what waited and leaves a third
+    // of the time for everything else.
+    const start = this.now();
+    if (start < this.scanRestUntil) {
+      this.topics[this.scanTopic].skipped++;
+      return;
+    }
     const n = s.ranges.length;
     const angles = new Float64Array(n);
     for (let i = 0; i < n; i++) angles[i] = s.angle_min + i * s.angle_increment;
     this.track.scan(this.time(), { angles, ranges: s.ranges, maxRange: s.range_max });
+    const end = this.now();
+    this.scanCost = Math.max(0, end - start);
+    this.scanRestUntil = end + Math.min(SCAN_REST * this.scanCost, SCAN_REST_MAX_MS);
   }
 
   /** @param {ReturnType<typeof M.jointState>} j */
   onJoints(j) {
     /** @type {Record<string, number>} */
-    const q = {};
+    const q = dict();
     j.name.forEach((n, i) => {
       if (Number.isFinite(j.position[i])) q[n] = j.position[i];
     });
@@ -326,6 +365,7 @@ export class LiveSession {
 
   /**
    * Per-topic rate (Hz over the last 2 s), age of the last message (s), counts.
+   * skipped: of the accepted scans, those left out of the map (see onScan).
    */
   topicSummary() {
     const now = this.now();
@@ -334,6 +374,7 @@ export class LiveSession {
       return {
         topic,
         count: s.count,
+        skipped: s.skipped,
         rejected: s.rejected,
         hz:
           recent.length >= 2

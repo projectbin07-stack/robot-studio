@@ -36,8 +36,42 @@ still make the page slow; it runs only in your own browser tab.
 
 The CLI reads the files you name and the packages it finds next to them,
 writes a file only with `-o`, reads the environment for `$(env)` like xacro,
-and opens no network connections. `scripts/serve.js` is a development server
-bound to 127.0.0.1; do not expose it to a network.
+and opens no network connections. On a terminal it writes out control
+characters from a model's names instead of sending them.
+`robot-studio studio` and `scripts/serve.js` serve the page on 127.0.0.1:
+only the files the page consists of, and only to requests made to
+`127.0.0.1`, `localhost` or `[::1]`. Do not expose them to a network.
+
+A model, a recording, an archive or a link may come from someone else, and
+is treated so:
+
+- **Exported files.** Names from a model are data in everything a package
+  export writes (the launch file, the RViz configuration, `package.xml`,
+  file names inside the zip), and only mesh files are copied into a
+  package ([docs/builder.md](docs/builder.md#names-in-exported-files)).
+- **Recordings and live data.** Times, names, sizes, ranges and angles have
+  limits, and a scan or a recording cannot occupy the page or the command
+  line without end ([docs/ros2.md](docs/ros2.md#security)).
+- **Driving.** What the page sends to `/cmd_vel` has a ceiling of 2 m/s and
+  2π rad/s that no model can raise. It bounds what a file can make the page
+  send; it is not a safe speed
+  ([docs/ros2.md](docs/ros2.md#driving-cmd_vel-and-the-dead-man-switch)).
+- **Archives.** An entry is unpacked to the size the archive gives for it
+  and no further, and an archive of more text than is read (256 MiB) is
+  refused before any of it is unpacked.
+- **Settings** from a link or the command line are fields of a fixed list;
+  a key such as `__proto__` or `constructor` is refused as unknown.
+
+Fixed in 1.6.0, all found by reading Robot Studio's own code with such
+files in mind (none was reported from outside, and none is known to have
+been used): the package export ran Python from a robot's name on
+`ros2 launch` and could copy any file the user could read into a package;
+simulation settings from a link could change `Object.prototype` in the
+page; one LiDAR scan with a huge range or angle could keep the page or the
+command line busy for a very long time or without end; a wheel radius or
+velocity limit in a model could raise the speed sent to a robot without
+bound; the local server served the whole folder it ran from, to any
+`Host`. Details in [CHANGELOG.md](CHANGELOG.md).
 
 ## Not a safety component
 

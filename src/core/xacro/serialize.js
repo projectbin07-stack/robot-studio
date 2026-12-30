@@ -19,6 +19,15 @@ const escAttr = (s) =>
     .replace(/\t/g, "&#9;");
 
 /**
+ * The text of a comment as XML allows it: "--" may not stand inside a
+ * comment, and a comment may not end with "-". What a parser has read has
+ * neither, and is written as it was; a comment that an exporter makes from
+ * a name can have both.
+ * @param {string} s
+ */
+const commentText = (s) => s.replace(/-(?=-)/g, "- ").replace(/-$/, "- ");
+
+/**
  * @param {XNode} node
  * @param {string} indent
  * @param {string[]} out
@@ -33,7 +42,7 @@ function write(node, indent, out) {
     return;
   }
   if (node.type === "comment") {
-    out.push(`${indent}<!--${node.value}-->\n`);
+    out.push(`${indent}<!--${commentText(node.value)}-->\n`);
     return;
   }
   if (node.type === "pi") {

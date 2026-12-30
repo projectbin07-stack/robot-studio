@@ -4,6 +4,178 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [1.6.0] - 2026-12-30
+
+Validation: software tests only; nothing here touches a robot.
+
+Robot Studio opens files that come from other people: a robot description,
+a recording, a zip, a link. This release is the result of reading its own
+code with such a file in mind, and of giving it 559 damaged recordings.
+Everything below was found that way; nothing was reported from outside,
+and none of it is known to have been used. Update if you open models or
+recordings that are not your own, and before you export a ROS 2 package
+from one.
+
+### Security
+
+- **An exported package ran code from the robot's name.** The launch file
+  of a ROS 2 package export had the robot's name in it as Python source: a
+  robot named `r"+str(print("x"))[:0]+"` ran that expression on
+  `ros2 launch`. The name was also part of the paths in the zip: a robot
+  named `../../../../tmp/x` gave a file the path
+  `tmp_x_description/urdf/../../../../tmp/x.urdf`, which an unpacker that
+  follows `..` writes outside the folder. Names are now data in every file of a
+  package: string literals in the launch file, YAML strings in the RViz
+  configuration, text in `package.xml` and the README, and file names that
+  cannot leave the folder. CI exports a model written to do all of this,
+  builds it with colcon, loads its launch file with the real `ros2 launch`
+  and reads the RViz file with a YAML parser
+  ([builder.md](docs/builder.md#names-in-exported-files)).
+- **`export -f package` copied any file a model named as its mesh** into
+  the package: `<mesh filename="/home/you/.ssh/id_rsa"/>` in a URDF from
+  someone else put that file into a zip that may be shared. Only files
+  with a mesh extension are copied now, and a note lists every mesh taken
+  from outside the robot's folder.
+- **Simulation settings in a link could change `Object.prototype`.** The
+  `ss` parameter of a link, and `--set` on the command line, followed keys
+  such as `__proto__` and `constructor.prototype`: a link could break the
+  page it opened, or change how it behaved until it was reloaded. A
+  setting is now a field of the fixed list, and any other key is refused.
+- **What is sent to a robot is bounded by the page, not by the model.**
+  Driving scales commands to a fraction of the model's wheel limit, and a
+  model is a file: wheels of 10 m radius or a velocity limit of 10⁹ rad/s
+  made any fraction fast. No command leaves the page above 2 m/s or
+  2π rad/s now, whatever the model says; a command that is not a number is
+  sent as zero, and a model whose wheels have no usable size cannot be
+  driven. This is a bound on what a file can do, not a safe speed
+  ([ros2.md](docs/ros2.md#driving-cmd_vel-and-the-dead-man-switch)).
+- **`robot-studio studio` and `scripts/serve.js` served the whole folder
+  they ran from**, `.git` and `node_modules` included, and to any `Host`:
+  a web page elsewhere could read those files through a name that points
+  to 127.0.0.1 (DNS rebinding). They now serve the files the page consists
+  of, the list the GitHub Pages deploy publishes, and answer only to
+  `127.0.0.1`, `localhost` and `[::1]`.
+- **One message or one file could keep Robot Studio busy for minutes, or
+  for ever.** Each of these is bounded now, and refused with a message
+  where that is the right answer:
+  - a LiDAR scan with a huge range (180 rays of 1,000 km: 24 s for one
+    scan), from a robot or a recording. A `range_max` above 1,000 m is
+    read as 1,000 m, and a ray is followed to the edge of the map and no
+    further, which changes no cell of the map;
+  - a scan whose `angle_increment` is so large that the angle of a beam
+    is no number any more: the map update did not end. Such angles are
+    refused, and a ray without an end is no return;
+  - a zip entry that unpacks to more than the archive says (64 MB behind
+    a stated 10 bytes), and an archive of more text than is ever read:
+    unpacking stops at the stated size, and at 256 MiB of text;
+  - text made for it in a `package.xml` or among the files of a folder
+    (160,000 characters of `<!--`: 8 s to find the package's name; a
+    `.urdf` file of 160,000 characters of `<robot `: 3.3 s to choose which
+    file to open): both are one pass now, and give the same answer as
+    before on 800,000 generated texts;
+  - a recording whose table has far more column names than its lines have
+    values (10,000 names over 10,000 short lines, 0.1 MB of text: 770 MB
+    set aside before the first line was refused, and a hundred times that
+    for ten times each), whose summary names any number of MCL particles
+    (20 million: 600 MB before the first scan, and a replay of 2 s that
+    had not finished after five minutes), or whose commands run for a year
+    of simulated time (`compare` simulates at most 3,600 s);
+  - a Gazebo tag in a model that asks for any number of LiDAR beams (20
+    million: 2 s of simulation had not finished after two minutes): what
+    a model asks for is taken within what the settings allow;
+  - a robot that sends frame after frame on `/tf`: 4,096 are kept.
+- **Names are no longer keys of ordinary objects.** A joint, a frame, a
+  column or a xacro argument called `constructor`, `toString` or
+  `__proto__` was read as what every JavaScript object has under that
+  name: a joint named `constructor` had a function for an angle, and
+  `__proto__` was dropped. They are names like any other now, in the page,
+  the live view, replays and links.
+- **Control characters are not sent to the terminal.** The command line
+  prints names from models, recordings and folders, and an escape sequence
+  in one could clear the screen, change the window's title or make one
+  file name read as another. Written to a terminal, such characters are
+  shown as `\x1b`; output to a file or a pipe is unchanged.
+
+### Added
+
+- **The live view keeps up with the robot.** Scan matching takes about
+  40 ms a scan on the development machine and much longer on a slow one, and a
+  LiDAR does not wait: the page fell behind by as much as it was slow.
+  After a scan that took _c_ ms, the scans of the next _c_ / 2 ms are now
+  counted and left out, and the HUD says how many
+  ([ros2.md](docs/ros2.md#live-robot-over-rosbridge)). With 300 ms added
+  to every scan, the client was at rest 21 to 34 ms after the replay
+  stopped; before, 2.4 s.
+- **Speeds in the units of the robot.** The driving banner and the line
+  under the button say what the chosen fraction means in m/s and rad/s,
+  before arming and while armed, and say so when it is Robot Studio's
+  ceiling that limits the speed.
+- **`tests/hostile-input.test.js`**: what a file from someone else must
+  not be able to do, one test for each entry above, and
+  `tests/fixtures/hostile_names.urdf` for the CI job that builds exported
+  packages.
+
+### Changed
+
+- **A package's name follows REP 144**: single `_` between letters and
+  digits, none at the end, at most 80 characters of the robot's name. A
+  robot named `my--robot` gives `my_robot_description` (1.5.0:
+  `my__robot_description`); names without doubled or trailing separators
+  give the name they gave before.
+- **Recordings are read with limits** on times (0 to 10¹⁰ s), names (256
+  characters), tables, scans and the summary's lists; a recording that
+  breaks one is refused with a message that names it, where 1.5.0 read it,
+  crashed or took very long
+  ([ros2.md](docs/ros2.md#a-recording-from-someone-else)). A LaserScan
+  from a robot with `angle_min` or `angle_increment` beyond ±1,000 rad is
+  dropped and counted like any other message that fails its checks.
+- **A file that cannot be written** is a file error: one line and exit
+  code 3, where there was a stack trace and exit code 1.
+- **Downloads from the page** are named like the files of a package:
+  characters that are not letters, digits, `_`, `-` or `.` become `_`.
+
+### Fixed
+
+- **The xacro export of a template robot whose name contains `--`** was
+  not well-formed XML (the name stood inside a comment), and neither the
+  official xacro nor Robot Studio could read it. The header of such an
+  export names `this_file.urdf.xacro`, and a comment written by any
+  exporter is kept well-formed whatever text goes into it.
+- **`compare` on a recording that lacks one of its command columns or one
+  of its eight wheel columns** stopped with a `TypeError` and a stack
+  trace. Without all three command columns it now says that the recording
+  has no commanded twist; without all the wheel columns it compares the
+  joint velocities in their place, says so in a note, and the report says
+  "JointState samples" where it counted them as WHEEL_STATE.
+- **A test of the live view failed on a slow CI runner** after the 1.5.0
+  merge (timed out waiting for the replay to drain; it passed when run
+  again). The cause was the backlog described under Added, not the test:
+  it took 15 s on Linux even when it passed.
+
+### Verification
+
+- 451 Node tests (428 in 1.5.0); coverage of `src/core` 99.7 % lines,
+  97.1 % branches, 98.6 % functions, with thresholds enforced.
+- The map update with any range, angle and pose gives the same cells as
+  lidar-slam-lab's own `integrateScan` on 400 generated scans in the test
+  suite (4,000 outside it), where that one finishes.
+- 559 damaged copies of a simulated recording, each through `replay`,
+  `bag` and `compare` (1,677 runs, by hand, not a CI job): none crashed,
+  308 runs were refused with a message and 1,367 ran. The slowest was
+  `compare` on a recording of 1,000 s, which simulates them and takes
+  135 s.
+- Every "before" above was measured again on the released 1.5.0, next to
+  the same file on this release.
+- The fixed frame of an exported RViz configuration read by PyYAML 6.0.4
+  is the link's name for 40,378 generated names, the words YAML has other
+  meanings for among them (by hand; 2,000 of them in the test suite,
+  through Robot Studio's own YAML reader).
+- The corpus, the lists of cases and the Universal Robots comparison of
+  1.5.0 are unchanged and pass.
+- The browser scenarios of CI (every example, builder, simulation, live
+  view, replay, keyboard, guided example) on the local server as it is
+  now, in headless Edge, with no console errors.
+
 ## [1.5.0] - 2026-12-30
 
 Validation: software tests only; nothing here touches a robot.

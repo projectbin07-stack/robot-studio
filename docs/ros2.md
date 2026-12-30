@@ -83,6 +83,17 @@ error measures. The panel's table shows each topic's rate over the last 2 s,
 message count, age of the last message and how many messages failed the
 checks (hover for the reason).
 
+Scan matching takes time for every scan: 43 ms (median; 66 ms at most) on the
+development machine for the fixture's 180-beam scans on the default
+40 m × 40 m map. A LiDAR that sends scans faster than the computer takes
+them would leave the page further and further behind the robot, so the
+page leaves scans out instead: after a scan that took _c_ ms, the scans of
+the next _c_ / 2 ms (1 s at most) are counted and not used
+(`SCAN_REST` in `src/core/ros/live.js`). The page so spends at most two
+thirds of its time on scans, and what it shows is never old. The HUD says
+how many were left out ("scans left out of the map: 12 of 80: this computer
+takes 61 ms for one"); the topic table counts every scan that arrived.
+
 ### Reaching a robot from the live site
 
 The live site is a public https page; the robot's rosbridge_server speaks
@@ -188,6 +199,21 @@ Commands are scaled, keeping their direction, so that no wheel turns faster
 than the chosen fraction of the robot's wheel limit, with the firmware's own
 inverse kinematics and saturation (`fwInverse`, `saturate`); a differential
 base never gets a sideways component.
+
+The wheel limit comes from the model, and a model is a file: a URDF with
+wheels of 10 m radius, or a velocity limit of 10⁹ rad/s, would make any
+fraction of it fast. So whatever the model says, no command leaves the page
+above **2 m/s** or **2π rad/s** (`MAX_LINEAR_SPEED`, `MAX_ANGULAR_SPEED` in
+`deadman.js`): a command above either is scaled down, keeping its direction,
+a command that is not a number is sent as zero, and a model whose wheels
+have no usable size (a radius of 0, or one that is no number) cannot be
+driven at all. The banner, and the line under the button before arming, say
+what the chosen fraction means for this robot in m/s and rad/s ("at most
+0.20 m/s and 0.89 rad/s (25 % of the wheel limit, 5.0 rad/s)"), and say so
+when it is Robot Studio's ceiling that limits the speed and not the model.
+The ceiling is a bound on what a file can make the page send, not a safe
+speed: 2 m/s is fast for a small robot indoors. Choose the fraction for the
+room.
 
 **A browser cannot stop a robot over a connection that is gone.** If Wi-Fi
 drops while a command is held, the robot keeps the last Twist unless its own
@@ -296,7 +322,11 @@ with the open robot (the recording's world and seed when it has them, else
 the empty world), then both runs are compared at the recording's telemetry
 times through the firmware's ODOMETRY fields (x, y, theta, vx, vy, wz) and
 WHEEL_STATE (wheel speeds and encoder counts), or the JointState wheel
-velocities when a recording has no wheel telemetry.
+velocities when a recording has no wheel telemetry or lacks one of its
+eight wheel columns; the first line of the report says which of the two
+was counted, and a note says so when columns were missing. A recording
+without all three command columns has no commanded twist to run, and
+`compare` says that and exits with 2.
 
 No robot bag exists yet, so this is demonstrated with a bag produced by the
 simulator (labelled so everywhere). 60 s of the mecanum template in the
@@ -320,6 +350,29 @@ radius error) the same commands end 1.89 m away at most in x (RMS 0.68 m)
 and the wheel speeds differ by up to 13.6 rad/s right after each command
 step: the comparison shows a model that does not match. On a robot's bag
 the same table compares the simulator with the real drive.
+
+### A recording from someone else
+
+A recording is a folder or a zip of text files, and it may come from anyone.
+`replay`, `bag`, `compare` and the page read it with these limits, and say
+which one a file breaks (exit code 2 on the command line):
+
+| What                                                        | Limit                                                                                               |
+| ----------------------------------------------------------- | --------------------------------------------------------------------------------------------------- |
+| a time (`t` of every table and scan, `t_us` of wheel state) | a number from 0 to 10¹⁰ s                                                                           |
+| a name (column, joint, frame)                               | 256 characters                                                                                      |
+| a table's header                                            | no more columns than its lines can hold (memory is set aside per column and row)                    |
+| a scan                                                      | 100,000 beams; `range_max` above 1,000 m is read as 1,000 m; angles within ±1,000 rad               |
+| `static_transforms` in `summary.json` (bag export)          | a list of at most 512 entries, each with two names and six finite numbers                           |
+| the number of MCL particles (`summary.json`, `--particles`) | an integer from 0 to 5,000; a summary that says otherwise gets the default and a note               |
+| the commands `compare` runs on the simulator                | 3,600 s                                                                                             |
+| a zip opened in the page                                    | only the eight files of a recording are unpacked, each to the size the archive gives and no further |
+
+A value that is no number where a measurement stands (a `nan` in an IMU
+column, a `null` range) is a missing measurement, as before. Replaying or
+comparing takes time in proportion to the recording: the simulator runs at
+about 8 times real time on the development machine, so comparing a 1,000 s
+recording takes about two minutes.
 
 ## For the robot's owner (MentorPi)
 
@@ -408,12 +461,31 @@ Software tests (node:test, Ubuntu and Windows, Node 22 and 24):
   offset, the recording reader's limits.
 - `tests/ros-replay.test.js`, `tests/ros-cli.test.js`: replay with and
   without truth, the command schedule and comparison, the CLI.
+- `tests/hostile-input.test.js`, what a file from someone else must not be
+  able to do: every limit in [A recording from someone
+  else](#a-recording-from-someone-else); a scan with ranges up to the
+  largest number there is, angles that are no numbers and poses far outside
+  the map, where the map must come out cell for cell as lidar-slam-lab's
+  own `integrateScan` makes it (400 random scans) and in bounded time;
+  joints, frames, columns and settings named `constructor` or `__proto__`.
+  `tests/rosbridge.test.js` adds the scans that are left out (on a fake
+  clock), the limit on frames, and the dead-man ceiling for 13 models
+  written to defeat it (wheels of 10 m, limits of 10³⁰⁰ rad/s, values that
+  are no numbers), each with 12 commands.
 - The browser job drives the page against the fake server: connect by
   click, LIVE badge, arming refused without the confirmation, W held then
   released then held and the window blurred; the fake server's log must show
   `/cmd_vel` advertised before any Twist, moving Twists, a zero after the
   release and after the blur, and a zero last. It also replays a recording
   zip and runs the comparison.
+
+Once, by hand, for 1.6.0 (not a CI job): 559 damaged copies of a simulated
+recording (each file cut, emptied, given wrong types, huge numbers, long
+names or repeated rows) went through `replay`, `bag` and `compare`, 1,677
+runs. None crashed; 308 were refused with a message and 1,367 ran, the
+slowest being `compare` on a recording of 1,000 s (135 s). An earlier run
+found that a summary whose `static_transforms` are not transforms stopped
+the bag export with a stack trace, which is fixed.
 
 Python companion (Ubuntu and Windows, Python 3.10 and 3.13): ruff, mypy
 strict, pytest with coverage over 85 % (97 % measured locally): Robot
@@ -437,7 +509,10 @@ differential template (20 s, lab, seed 2; drive frame 5 cm from
 ## Measured performance
 
 All on the development machine (Windows 11, Node 25.8, Python 3.14), except
-where a CI runner is named.
+where a CI runner is named. The three rows about the live view were added
+in 1.6.0 and measured on another computer (Windows 11, Node 24.18): compare
+them with each other, not with the rows above them. They are single runs
+and move by a tenth or so from one run to the next.
 
 | What                                                                                                                       | Measured                                                         |
 | -------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------- |
@@ -447,6 +522,9 @@ where a CI runner is named.
 | release → zero Twist at the server (dead-man, loopback WebSocket, 50 releases, client and fake server in one Node process) | median 0.21 ms, max 0.53 ms                                      |
 | release → zero in the headless browser scenario (fake server's log, time since the last moving Twist)                      | 87 ms and 76 ms (both within one 100 ms send period)             |
 | live view frame rate, headless Edge with SwiftShader (software WebGL)                                                      | 18 fps; not a measure of a real GPU                              |
+| one scan through scan matching in the live view (180 beams, default 40 m × 40 m map of 880 × 880 cells)                    | median 43 ms, 90 % under 51 ms, max 66 ms                        |
+| live view at rest after the fake server stops its replay (40 scans/s; Node client and server in one process)               | 31 ms; 1,220 ms before scans were left out (1.5.0)               |
+| the same with 300 ms added to every scan (a slow computer)                                                                 | 21 ms, 4 of 78 scans used; 2,417 ms before (1.5.0)               |
 
 ## Security
 
@@ -462,6 +540,26 @@ where a CI runner is named.
   through `textContent`.
 - A robot_description is opened like a URDF file the user opens (checked by
   urdf-inspector, nothing in it is executed), and only on a click.
+- No message can occupy the page for long. A `range_max` above 1,000 m is
+  read as 1,000 m (some drivers send the largest number there is),
+  `angle_min` and `angle_increment` beyond ±1,000 rad are refused, and a ray
+  is followed through the map as far as the map's edge and no further.
+  Before 1.6.0 one scan of 180 rays of 1,000 km took 24 s, and one whose
+  `angle_increment` was 10³⁰⁷ never ended. At most 4,096 frames are kept
+  from `/tf` and `/tf_static`. Scans that arrive faster than they can be
+  used are left out ([above](#live-robot-over-rosbridge)).
+- Names from a robot, a recording or a link (joints, frames, columns,
+  arguments, settings) are keys of dictionaries without a prototype: a
+  joint called `constructor` or `__proto__` is a joint like any other, and
+  a setting of that name is refused as unknown.
+- What the page sends is bounded by the page, not by the model:
+  [the ceiling](#driving-cmd_vel-and-the-dead-man-switch) of 2 m/s and
+  2π rad/s.
+- A recording is read with the limits in [A recording from someone
+  else](#a-recording-from-someone-else).
+- `robot-studio studio` serves the files the page consists of and nothing
+  else of the folder it runs from, and only to a browser that asked for
+  `127.0.0.1`, `localhost` or `[::1]` ([cli.md](cli.md#connecting-to-a-robot-studio)).
 
 ## Limitations
 

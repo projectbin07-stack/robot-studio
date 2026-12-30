@@ -7,9 +7,9 @@
 // JointState wheel velocities when a recording has no wheel telemetry.
 
 import { simRobot } from "../sim/robot.js";
-import { createSim, step, DT } from "../sim/sim.js";
+import { createSim, step, DT, MAX_SIM_SECONDS } from "../sim/sim.js";
 import { bundledWorld, parseSimWorld } from "../sim/world.js";
-import { normalizeSettings } from "../sim/settings.js";
+import { normalizeSettings, setSetting } from "../sim/settings.js";
 import { recordingFiles } from "../sim/record.js";
 import { wrapAngle } from "../sim/se2.js";
 
@@ -35,7 +35,7 @@ export function scheduleOf(rec) {
   const tr = rec.trajectory;
   /** @type {Schedule} */
   const s = { t: [], twist: [] };
-  if (!tr || !tr.columns.includes("cmd_vx")) return s;
+  if (!tr || !["cmd_vx", "cmd_vy", "cmd_wz"].every((c) => tr.columns.includes(c))) return s;
   for (let i = 0; i < tr.rows; i++) {
     const tw = { vx: tr.col.cmd_vx[i], vy: tr.col.cmd_vy[i], wz: tr.col.cmd_wz[i] };
     if (![tw.vx, tw.vy, tw.wz].every(Number.isFinite)) continue;
@@ -75,8 +75,13 @@ export function runSchedule(robot, sched, rec, opts = {}) {
   if (!r.ok) throw new Error(`cannot simulate this robot: ${r.reason}`);
   const world = opts.world ?? rec.world ?? /** @type {SimWorld} */ (bundledWorld("empty"));
   const settings = normalizeSettings({ ...(opts.settings ?? {}), seed: opts.seed ?? 1 });
-  const sim = createSim(r.robot, world, settings, { log: true });
   const end = sched.t.length ? sched.t[sched.t.length - 1] : 0;
+  // Every step is simulated and kept: the length a file gives has a limit.
+  if (!(end >= 0 && end <= MAX_SIM_SECONDS))
+    throw new Error(
+      `the recording's commands run to ${end} s: at most ${MAX_SIM_SECONDS} s are simulated`,
+    );
+  const sim = createSim(r.robot, world, settings, { log: true });
   const steps = Math.round(end / DT);
   const cursor = { i: 0 };
   for (let k = 0; k < steps; k++) step(sim, commandAt(sched, sim.t, cursor));
@@ -116,10 +121,7 @@ export function simulateSchedule(input, sched, rec, o) {
     if (!m) throw new Error(`--set expects key=value, got '${kv}'`);
     const v = m[2] === "true" ? true : m[2] === "false" ? false : Number(m[2]);
     if (typeof v === "number" && !Number.isFinite(v)) throw new Error(`--set ${kv}: not a number`);
-    const keys = m[1].split(".");
-    let cur = given;
-    for (const k of keys.slice(0, -1)) cur = cur[k] ??= {};
-    cur[keys[keys.length - 1]] = v;
+    setSetting(given, m[1], v);
   }
   if (o.ideal)
     given.drive = {
@@ -231,10 +233,15 @@ export function compareRecordings(a, b) {
     }
   } else notes.push("one of the recordings has no odometry.csv (firmware ODOMETRY)");
   let wheelSamples = 0;
+  /** @type {"wheel_state" | "joint_states" | null} what the wheel speeds were compared through */
+  let wheelSource = null;
   const wa = a.wheelState;
   const wb = b.wheelState;
-  if (wa && wb && wa.columns.includes("velocity_fl") && wb.columns.includes("velocity_fl")) {
+  const wheelColumns = ["fl", "fr", "rl", "rr"].flatMap((w) => [`velocity_${w}`, `count_${w}`]);
+  const allWheels = (/** @type {Table} */ t) => wheelColumns.every((c) => t.columns.includes(c));
+  if (wa && wb && allWheels(wa) && allWheels(wb)) {
     wheelSamples = wa.rows;
+    wheelSource = "wheel_state";
     const ta = Array.from(wa.col.t_us, (v) => v / 1e6);
     /** @type {Table} */
     const wbt = { ...wb, col: { ...wb.col, t: Float64Array.from(wb.col.t_us, (v) => v / 1e6) } };
@@ -256,7 +263,12 @@ export function compareRecordings(a, b) {
     const jb = b.jointStates;
     const common = ja.columns.filter((c) => c.startsWith("vel:") && jb.columns.includes(c));
     if (common.length === 0) notes.push("no wheel joints in common: wheel speeds not compared");
+    else if (wa && wb)
+      notes.push(
+        "wheel_state.csv lacks some of its columns in one of the recordings: joint velocities are compared in its place",
+      );
     wheelSamples = common.length ? ja.rows : 0;
+    wheelSource = common.length ? "joint_states" : null;
     for (const c of common) {
       const cur = { i: 0 };
       fields.push(
@@ -269,5 +281,5 @@ export function compareRecordings(a, b) {
       );
     }
   } else notes.push("no wheel telemetry in one of the recordings: wheel speeds not compared");
-  return { samples, seconds, wheelSamples, fields, notes };
+  return { samples, seconds, wheelSamples, wheelSource, fields, notes };
 }

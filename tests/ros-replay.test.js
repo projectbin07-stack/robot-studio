@@ -100,7 +100,7 @@ test("replay of data without truth or wheel telemetry (a robot's bag): odometry,
   assert.ok(r.notes.some((n) => /no mount pose/.test(n)));
   assert.ok(r.notes.some((n) => /before the first odometry/.test(n)));
   const f = s.frame();
-  assert.deepEqual(f.q, { a: 0.1, b: 0.2 });
+  assert.deepEqual({ ...f.q }, { a: 0.1, b: 0.2 });
   const last = s.history.wheels.at(s.history.wheels.length - 1).values;
   assert.deepEqual(Array.from(last.subarray(4, 6)), [1, 2]);
   // Odometry-only recording (no trajectory).

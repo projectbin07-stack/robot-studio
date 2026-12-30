@@ -7,6 +7,8 @@
 
 import { Track } from "./track.js";
 import { segmentsAbove } from "../sim/world.js";
+import { MAX_PARTICLES } from "../sim/estimators.js";
+import { dict } from "../dict.js";
 
 /** @typedef {import("./recording.js").Recording} Recording */
 /** @typedef {import("./recording.js").Table} Table */
@@ -34,7 +36,27 @@ export class ReplaySession {
     const m = h?.mount ?? null;
     const lidarHeight = Number(s.sensors?.lidar?.height) || (m ? m.z : 0.2);
     const world = rec.world;
-    const settings = s.settings_changed?.estimators ?? {};
+    // What the run was made with, when the summary says it in a way that can be used:
+    // a summary is a file, and the number of particles is work for every scan.
+    const said = s.settings_changed?.estimators;
+    /** @type {{ particles?: number, scanMatching?: boolean }} */
+    const settings = {};
+    /** @type {string[]} */
+    const ignored = [];
+    if (said && typeof said === "object") {
+      const n = said.particles;
+      if (Number.isInteger(n) && n >= 0 && n <= MAX_PARTICLES) settings.particles = n;
+      else if (n !== undefined)
+        ignored.push(
+          `the summary's number of particles is not an integer from 0 to ${MAX_PARTICLES}: the default is used`,
+        );
+      if (typeof said.scanMatching === "boolean") settings.scanMatching = said.scanMatching;
+    }
+    if (
+      opts.particles !== undefined &&
+      !(Number.isInteger(opts.particles) && opts.particles >= 0 && opts.particles <= MAX_PARTICLES)
+    )
+      throw new RangeError(`the number of particles must be an integer from 0 to ${MAX_PARTICLES}`);
     const mclWanted = (opts.particles ?? settings.particles ?? 300) > 0;
     this.track = new Track({
       mount: m ? { x: m.x, y: m.y, theta: m.yaw } : { x: 0, y: 0, theta: 0 },
@@ -49,6 +71,7 @@ export class ReplaySession {
       },
       estimate: opts.estimate,
     });
+    this.track.notes.push(...ignored);
     if (!m && rec.scans)
       this.track.notes.push("the scans have no mount pose: the LiDAR is taken to be at the base");
     /** @type {ReplayEvent[]} */
@@ -222,7 +245,7 @@ function buildEvents(rec, track, wheelJoints) {
     for (let i = 0; i < js.rows; i++) {
       const t = js.col.t[i];
       /** @type {Record<string, number>} */
-      const q = {};
+      const q = dict();
       for (const n of names) q[n] = js.col[`pos:${n}`][i];
       const vel = wheelJoints.map((n) => at(js, `vel:${n}`, i));
       ev.push({

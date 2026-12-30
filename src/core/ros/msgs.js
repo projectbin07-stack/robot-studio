@@ -5,12 +5,16 @@
 // out-of-range values all become NaN, "no return". A message that fails a
 // check throws MessageError and is dropped by the caller.
 
+import { MAX_SCAN_RANGE } from "../sim/estimators.js";
+
 export class MessageError extends Error {}
 
 export const LIMITS = Object.freeze({
   names: 256, // joints per JointState
   transforms: 512, // per TFMessage
   beams: 100000, // per LaserScan
+  range: MAX_SCAN_RANGE, // m: a range_max beyond it is read as this
+  angle: 1000, // rad: angle_min and angle_increment of a LaserScan, either sign
   nameLength: 256, // frame and joint names
   robotDescription: 8 * 1024 * 1024, // characters
 });
@@ -153,8 +157,14 @@ export function laserScan(m) {
   const o = obj(m, "LaserScan");
   const h = header(o.header, "header");
   const rmin = num(o.range_min, "range_min");
-  const rmax = num(o.range_max, "range_max");
+  // Some drivers give the largest number there is as range_max. A range
+  // beyond the limit is no return: what follows walks along every ray.
+  const rmax = Math.min(num(o.range_max, "range_max"), LIMITS.range);
   const inc = num(o.angle_increment, "angle_increment");
+  const amin = num(o.angle_min, "angle_min");
+  // With these the angle of every beam is a finite number, however many beams there are.
+  if (Math.abs(amin) > LIMITS.angle || Math.abs(inc) > LIMITS.angle)
+    throw new MessageError(`angle_min / angle_increment beyond ${LIMITS.angle} rad`);
   if (!(rmax > rmin && rmin >= 0)) throw new MessageError("range_min / range_max out of order");
   const raw = arr(o.ranges, "ranges", LIMITS.beams);
   const ranges = new Float64Array(raw.length);
@@ -169,7 +179,7 @@ export function laserScan(m) {
   return {
     stamp: h.stamp,
     frame: h.frame,
-    angle_min: num(o.angle_min, "angle_min"),
+    angle_min: amin,
     angle_increment: inc,
     range_min: rmin,
     range_max: rmax,

@@ -6,9 +6,10 @@
 
 import { parseArgs } from "node:util";
 import { VERSION } from "./core/version.js";
-import { RecordingError, parseRecording } from "./core/ros/recording.js";
+import { RECORDING_FILES, RecordingError, parseRecording } from "./core/ros/recording.js";
 import { recordingToBag } from "./core/ros/bag.js";
 import { ReplaySession } from "./core/ros/replay.js";
+import { MAX_PARTICLES } from "./core/sim/estimators.js";
 import { compareRecordings, simulateSchedule, scheduleOf } from "./core/ros/compare.js";
 import { loadRobotInput } from "./simcli.js";
 
@@ -22,17 +23,7 @@ import { loadRobotInput } from "./simcli.js";
  * @property {(path: string) => void} mkdir
  */
 
-/** The text files of a recording directory. */
-export const RECORDING_FILES = [
-  "summary.json",
-  "world.json",
-  "trajectory.csv",
-  "scans.jsonl",
-  "imu.csv",
-  "wheel_state.csv",
-  "odometry.csv",
-  "joint_states.csv",
-];
+export { RECORDING_FILES };
 
 export const BAG_HELP = `robot-studio bag <recording-dir> -o <bag-dir>
 
@@ -146,7 +137,14 @@ export function rosCommand(cmd, argv, io) {
         .split(/[\\/]/)
         .pop() ??
       "bag";
-    const bag = recordingToBag(rec, { name, library: `robot-studio ${VERSION}` });
+    let bag;
+    try {
+      bag = recordingToBag(rec, { name, library: `robot-studio ${VERSION}` });
+    } catch (e) {
+      if (!(e instanceof RecordingError)) throw e;
+      io.err(`robot-studio bag: ${e.message}\n`);
+      return 2;
+    }
     io.mkdir(values.out);
     for (const [path, data] of Object.entries(bag.files))
       io.writeFile(`${values.out}/${path.split("/").pop()}`, data);
@@ -160,8 +158,11 @@ export function rosCommand(cmd, argv, io) {
   }
   if (cmd === "replay") {
     const particles = values.particles === undefined ? undefined : Number(values.particles);
-    if (particles !== undefined && !(Number.isInteger(particles) && particles >= 0)) {
-      io.err("robot-studio replay: --particles must be an integer >= 0\n");
+    if (
+      particles !== undefined &&
+      !(Number.isInteger(particles) && particles >= 0 && particles <= MAX_PARTICLES)
+    ) {
+      io.err(`robot-studio replay: --particles must be an integer from 0 to ${MAX_PARTICLES}\n`);
       return 3;
     }
     const session = new ReplaySession(rec, {
@@ -238,9 +239,15 @@ function replayReport(res) {
  */
 function compareReport(cmp, simulated) {
   const f = (/** @type {number | null} */ v, d = 4) => (v === null ? "-" : v.toFixed(d));
+  const wheels =
+    cmp.wheelSource === "wheel_state"
+      ? `${cmp.wheelSamples} WHEEL_STATE samples`
+      : cmp.wheelSource === "joint_states"
+        ? `${cmp.wheelSamples} JointState samples`
+        : "wheel speeds not compared";
   const lines = [
     `SIMULATION vs ${simulated ? "a SIMULATED recording (not a robot)" : "the recording"}: the recording's command schedule run on the simulator`,
-    `compared  ${cmp.samples} ODOMETRY samples over ${f(cmp.seconds, 2)} s; ${cmp.wheelSamples} WHEEL_STATE samples`,
+    `compared  ${cmp.samples} ODOMETRY samples over ${f(cmp.seconds, 2)} s; ${wheels}`,
     "field            RMS diff   max diff   final (recording / simulation)",
   ];
   for (const r of cmp.fields)

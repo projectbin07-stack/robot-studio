@@ -26,6 +26,7 @@ import { schemaText } from "./msgdefs.js";
 import { McapWriter } from "./mcap.js";
 import { RECORDING_FORMAT } from "../sim/record.js";
 import { serializeSimWorld } from "../sim/world.js";
+import { MAX_NAME, RecordingError } from "./recording.js";
 
 /** @typedef {import("./recording.js").Recording} Recording */
 /** @typedef {import("./recording.js").Table} Table */
@@ -119,6 +120,49 @@ const pose2 = (v) =>
     ? { x: Number(v.x) || 0, y: Number(v.y) || 0, theta: Number(v.theta ?? v.yaw) || 0 }
     : { x: 0, y: 0, theta: 0 };
 
+/** Most static transforms taken from a summary; a robot has tens. */
+const MAX_STATICS = 512;
+
+/**
+ * A frame's name from a summary: a summary is a file, and every message of
+ * the bag repeats the name.
+ * @param {unknown} v
+ * @returns {v is string}
+ */
+const isFrame = (v) => typeof v === "string" && v !== "" && v.length <= MAX_NAME;
+
+/**
+ * The fixed joints of a summary, checked.
+ * @param {unknown} list
+ * @returns {{ parent: string, child: string, xyz: number[], rpy: number[] }[]}
+ */
+function staticsOf(list) {
+  if (list === undefined || list === null) return [];
+  if (!Array.isArray(list) || list.length > MAX_STATICS)
+    throw new RecordingError(
+      `summary.json: static_transforms must be a list of at most ${MAX_STATICS}`,
+    );
+  /** @param {unknown} v */
+  const three = (v) =>
+    Array.isArray(v) &&
+    v.length === 3 &&
+    v.every((x) => typeof x === "number" && Number.isFinite(x));
+  return list.map((j, i) => {
+    if (
+      !j ||
+      typeof j !== "object" ||
+      !isFrame(j.parent) ||
+      !isFrame(j.child) ||
+      !three(j.xyz) ||
+      !three(j.rpy)
+    )
+      throw new RecordingError(
+        `summary.json: static_transforms[${i}] needs a parent, a child, and xyz and rpy of three numbers each`,
+      );
+    return { parent: j.parent, child: j.child, xyz: [...j.xyz], rpy: [...j.rpy] };
+  });
+}
+
 /**
  * What the export needs to know about the robot and the frames, from the
  * recording's summary and world (defaults for recordings without them).
@@ -126,9 +170,18 @@ const pose2 = (v) =>
  */
 export function bagFrames(rec) {
   const s = rec.summary ?? {};
-  const robot = s.robot ?? {};
+  const robot = s.robot && typeof s.robot === "object" ? s.robot : {};
   const rootInBase = pose2(robot.root_in_base);
   const baseHeight = Number(robot.base_height) || 0;
+  for (const [key, v] of [
+    ["robot.base_frame", robot.base_frame],
+    ["robot.root_frame", robot.root_frame],
+    ["sensors.imu.frame_id", s.sensors?.imu?.frame_id],
+  ])
+    if (typeof v === "string" && !isFrame(v))
+      throw new RecordingError(
+        `summary.json: ${key} must be a name of 1 to ${MAX_NAME} characters`,
+      );
   return {
     baseFrame: typeof robot.base_frame === "string" ? robot.base_frame : "base_link",
     rootFrame:
@@ -143,8 +196,7 @@ export function bagFrames(rec) {
     baseZ: baseHeight,
     start: rec.world ? { ...rec.world.start } : { x: 0, y: 0, theta: 0 },
     imuFrame: typeof s.sensors?.imu?.frame_id === "string" ? s.sensors.imu.frame_id : "imu_link",
-    /** @type {{ parent: string, child: string, xyz: number[], rpy: number[] }[]} */
-    statics: Array.isArray(robot.static_transforms) ? robot.static_transforms : [],
+    statics: staticsOf(robot.static_transforms),
   };
 }
 

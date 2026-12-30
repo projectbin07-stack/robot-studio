@@ -3,7 +3,15 @@
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+  cpSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { main } from "../src/cli.js";
@@ -76,7 +84,40 @@ test("sim --bag, bag, replay and compare on real files", async () => {
     assert.equal(r.code, 0, r.err);
     assert.match(r.out, /^SIMULATION vs a SIMULATED recording \(not a robot\)/);
     assert.match(r.out, /odometry\.x +\d/);
+    assert.match(r.out, /ODOMETRY samples over [\d.]+ s; \d+ WHEEL_STATE samples\n/);
+    assert.match(r.out, /\nwheel_state\.velocity_fl +\d/);
     assert.ok(existsSync(join(out, "odometry.csv")));
+    // A recording that lacks one of its eight wheel columns: the joint velocities are
+    // compared in their place, and the report says which were counted (1.5.0: a TypeError).
+    /** @param {string} name @param {string} file @param {string} column */
+    const without = (name, file, column) => {
+      const copy = join(dir, name);
+      cpSync(run, copy, { recursive: true });
+      const text = readFileSync(join(copy, file), "utf8");
+      const head = text.slice(0, text.indexOf("\n"));
+      assert.ok(head.split(",").includes(column), `${file} has a column ${column}`);
+      writeFileSync(
+        join(copy, file),
+        head
+          .split(",")
+          .map((c) => (c === column ? "other" : c))
+          .join(",") + text.slice(head.length),
+      );
+      return copy;
+    };
+    r = await cli(["compare", without("nowheel", "wheel_state.csv", "velocity_fr"), "mecanum"]);
+    assert.equal(r.code, 0, r.err);
+    assert.match(r.out, /ODOMETRY samples over [\d.]+ s; \d+ JointState samples\n/);
+    assert.doesNotMatch(r.out, /wheel_state\.velocity/);
+    assert.match(r.out, /\njoint_states\.\S+\.velocity +\d/);
+    assert.match(
+      r.out,
+      /\nnote +wheel_state\.csv lacks some of its columns in one of the recordings: joint velocities are compared in its place\n/,
+    );
+    // Without all three command columns there is nothing to run (1.5.0: a TypeError).
+    r = await cli(["compare", without("nocmdvy", "trajectory.csv", "cmd_vy"), "mecanum"]);
+    assert.equal(r.code, 2);
+    assert.equal(r.err, "robot-studio compare: the recording has no commanded twist (cmd_vel)\n");
     r = await cli([
       "compare",
       run,

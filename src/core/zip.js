@@ -4,8 +4,16 @@
 // (deflate, inflated with the platform's DecompressionStream
 // "deflate-raw"). CRC-32 is verified. ZIP64, encryption and multi-disk
 // archives are rejected with a clear message.
+//
+// An archive is a file from anywhere. What it says about an entry is
+// checked before the entry is read, and inflating stops at the size the
+// archive gives: deflate turns 1 MB into 1 GB when it is made to, and an
+// entry that says "10 bytes" must not be able to fill the memory.
 
 export class ZipError extends Error {}
+
+/** The most one entry may hold once inflated, bytes (a robot's largest mesh is far below). */
+export const MAX_ENTRY_BYTES = 512 * 1024 * 1024;
 
 /** @type {Uint32Array | null} */
 let crcTable = null;
@@ -96,11 +104,14 @@ export function listZip(buf) {
  * Read one entry's bytes.
  * @param {Uint8Array} buf
  * @param {ZipEntry} e
+ * @param {number} [limit] the most bytes the entry may hold (default MAX_ENTRY_BYTES)
  * @returns {Promise<Uint8Array>}
  */
-export async function readZipEntry(buf, e) {
+export async function readZipEntry(buf, e, limit = MAX_ENTRY_BYTES) {
+  if (e.size > limit)
+    throw new ZipError(`${e.name}: ${e.size} bytes, more than the ${limit} that are read`);
   const dv = new DataView(buf.buffer, buf.byteOffset, buf.byteLength);
-  if (dv.getUint32(e.offset, true) !== 0x04034b50)
+  if (e.offset + 30 > buf.length || dv.getUint32(e.offset, true) !== 0x04034b50)
     throw new ZipError(`corrupt zip: bad local header for ${e.name}`);
   const nameLen = dv.getUint16(e.offset + 26, true);
   const extraLen = dv.getUint16(e.offset + 28, true);
@@ -110,8 +121,13 @@ export async function readZipEntry(buf, e) {
   const raw = buf.subarray(start, start + e.compressedSize);
   let data;
   if (e.method === 0) data = raw.slice();
-  else if (e.method === 8) data = await inflateRaw(raw);
-  else
+  else if (e.method === 8) {
+    try {
+      data = await inflateRaw(raw, e.size);
+    } catch (err) {
+      throw new ZipError(`${e.name}: ${err instanceof Error ? err.message : String(err)}`);
+    }
+  } else
     throw new ZipError(
       `${e.name}: compression method ${e.method} is not supported (only stored and deflate)`,
     );
@@ -123,16 +139,38 @@ export async function readZipEntry(buf, e) {
 /**
  * Inflate raw deflate data with the Compression Streams API.
  * @param {Uint8Array} raw
+ * @param {number} [limit] stop, with an error, when more bytes than this come out
  * @returns {Promise<Uint8Array>}
  */
-export async function inflateRaw(raw) {
+export async function inflateRaw(raw, limit = Infinity) {
   const ds = new DecompressionStream("deflate-raw");
-  const stream = new Blob([/** @type {BlobPart} */ (raw)]).stream().pipeThrough(ds);
-  try {
-    return new Uint8Array(await new Response(stream).arrayBuffer());
-  } catch (err) {
-    throw new ZipError(
-      `invalid deflate data (${err instanceof Error ? err.message : String(err)})`,
-    );
+  const reader = new Blob([/** @type {BlobPart} */ (raw)]).stream().pipeThrough(ds).getReader();
+  /** @type {Uint8Array[]} */
+  const chunks = [];
+  let total = 0;
+  for (;;) {
+    let step;
+    try {
+      step = await reader.read();
+    } catch (err) {
+      throw new ZipError(
+        `invalid deflate data (${err instanceof Error ? err.message : String(err)})`,
+      );
+    }
+    if (step.done) break;
+    total += step.value.length;
+    if (total > limit) {
+      // The rest is not wanted: nothing more is inflated.
+      reader.cancel().catch(() => {});
+      throw new ZipError(`more data than the ${limit} bytes the archive gives for it`);
+    }
+    chunks.push(step.value);
   }
+  const out = new Uint8Array(total);
+  let at = 0;
+  for (const c of chunks) {
+    out.set(c, at);
+    at += c.length;
+  }
+  return out;
 }
