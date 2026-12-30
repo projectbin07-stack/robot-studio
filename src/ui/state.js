@@ -14,6 +14,7 @@ import { dict } from "../core/dict.js";
  * @property {boolean} frames link frame axes
  * @property {boolean} axes joint axes
  * @property {boolean} com centre-of-mass marker
+ * @property {boolean} inertia each link's inertia as a box
  * @property {Record<string, number>} q joint positions (examples only)
  * @property {Record<string, string>} args xacro argument overrides (examples only)
  * @property {"auto" | "light" | "dark"} theme
@@ -33,6 +34,7 @@ export function defaultState() {
     frames: false,
     axes: false,
     com: false,
+    inertia: false,
     q: dict(),
     args: dict(),
     theme: "auto",
@@ -69,6 +71,7 @@ export function encodeState(st) {
   if (st.frames !== d.frames) p.set("fr", st.frames ? "1" : "0");
   if (st.axes !== d.axes) p.set("ja", st.axes ? "1" : "0");
   if (st.com !== d.com) p.set("com", st.com ? "1" : "0");
+  if (st.inertia !== d.inertia) p.set("ib", st.inertia ? "1" : "0");
   if (isExample) {
     const q = sorted(Object.entries(st.q).filter(([, v]) => v !== 0 && Number.isFinite(v)));
     if (q.length > 0)
@@ -108,6 +111,7 @@ export function decodeState(search) {
   if (p.get("fr") === "1") st.frames = true;
   if (p.get("ja") === "1") st.axes = true;
   if (p.get("com") === "1") st.com = true;
+  if (p.get("ib") === "1") st.inertia = true;
   for (const part of (p.get("q") ?? "").split(",")) {
     const k = part.lastIndexOf(":");
     if (k <= 0) continue;

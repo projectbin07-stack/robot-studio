@@ -263,6 +263,10 @@ simulation and for the template form losing focus.
   CI ([builder.md](builder.md#handles-in-the-3d-view)). Next for the
   builder: the same handles for the origins of visuals and collisions,
   and fields for mimic and dynamics.
+- Done in 1.8.0: each link's inertia drawn as the solid box with the same
+  mass and moments ([model.md](model.md#inertia-as-boxes)). Next for the
+  inertia: say which boxes are too large for their links (no body is
+  shorter than its box divided by 1.73), with the bounds of meshes.
 - Next for xacro: the functions of `math` that are missing and exact
   (`comb`, `perm`, `isqrt`, `lcm`, `prod`, `fsum`, ...), iterators that
   are not lists, and a warning for a file that is not UTF-8.

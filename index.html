@@ -359,6 +359,11 @@
           <label class="toggle"><input type="checkbox" id="opt-frames" /> Frames</label>
           <label class="toggle"><input type="checkbox" id="opt-axes" /> Joint axes</label>
           <label class="toggle"><input type="checkbox" id="opt-com" /> Centre of mass</label>
+          <label
+            class="toggle"
+            title="Each link's inertia as the solid box of uniform density with the same mass and the same moments, at its centre of mass (as Gazebo's inertia view does). A box far larger or smaller than its link is an inertia to check."
+            ><input type="checkbox" id="opt-inertia" /> Inertia</label
+          >
           <button type="button" id="btn-fit">Fit view</button>
         </div>
         <div class="drive-banner" id="drive-banner" hidden></div>
@@ -376,11 +381,14 @@
           <div class="stick" id="stick-turn" title="Turn"><span></span></div>
         </div>
         <p class="hint" id="hint">
-          Drag to orbit, right-drag to pan, scroll to zoom, click a part to select it. Z is up (REP
-          103).
-          <span id="hint-edit" hidden>
-            Drag an arrow or a ring on the selected link to move or turn its joint.
+          <span id="hint-pointer">
+            Drag to orbit, right-drag to pan, scroll to zoom, click a part to select it. Z is up
+            (REP 103).
+            <span id="hint-edit" hidden>
+              Drag an arrow or a ring on the selected link to move or turn its joint.
+            </span>
           </span>
+          <span id="hint-inertia" role="status" hidden></span>
         </p>
         <div class="dropping" id="dropping">Drop to open</div>
         <section class="welcome" id="welcome" aria-labelledby="welcome-title" hidden>

@@ -17,6 +17,11 @@
 //                           checked against rotation matrices), a turned parent, the camera
 //                           beside the handles, when no handles are shown, and an arrow
 //                           that is held when a simulation begins
+//     [--inertia]           the Inertia switch of the 3D view on the mecanum example: what
+//                           it draws and says, that a box goes with its link, the Details
+//                           row, the flag in the link; then in the builder, with real
+//                           typing: the chassis's box is the chassis, a new mass keeps it,
+//                           a new inertia does not, an inertia that no body has gives none
 //     [--edit-model]        click "Edit the open model" (import as an editable robot)
 //     [--template id]       create a robot from that template through the UI
 //     [--gizmo-shots PREFIX] with --gizmo: save PREFIX-move.png and PREFIX-rotate.png, each
@@ -89,6 +94,7 @@ const { values } = parseArgs({
     builder: { type: "boolean", default: false },
     gizmo: { type: "boolean", default: false },
     "gizmo-shots": { type: "string" },
+    inertia: { type: "boolean", default: false },
     click: { type: "string", multiple: true },
     "select-link": { type: "string" },
     template: { type: "string" },
@@ -323,6 +329,10 @@ try {
   /** @type {Record<string, unknown>} */
   const gizmo = {};
   if (values.gizmo && st === "ready") await runGizmo(s, evaluate, gizmo, builderProblems, deadline);
+  /** @type {Record<string, unknown>} */
+  const inertia = {};
+  if (values.inertia && st === "ready")
+    await runInertia(s, evaluate, inertia, builderProblems, deadline);
   if (values["edit-model"] && st === "ready") {
     await clickSelector(s, evaluate, "#btn-edit-model");
     while (Date.now() < deadline) {
@@ -412,6 +422,7 @@ try {
   report.consoleErrors = errors;
   if (values.builder) report.builder = builder;
   if (values.gizmo) report.gizmo = gizmo;
+  if (values.inertia) report.inertia = inertia;
   if (values.sim) report.sim = sim;
   if (values.ros || values.replay) report.ros = ros;
   if (values.keyboard) report.keyboard = kb;
@@ -1196,6 +1207,358 @@ async function runBuilder(s, evaluate, out, problems, profile, deadline) {
 }
 
 /**
+ * Keep what the 3D view shows now under a name.
+ * @param {(expr: string) => Promise<any>} evaluate
+ * @param {string} name
+ */
+function viewSnap(evaluate, name) {
+  return evaluate(`(() => {
+      const c = document.querySelector('#view canvas');
+      const t = document.createElement('canvas');
+      t.width = c.width; t.height = c.height;
+      const g = t.getContext('2d');
+      g.drawImage(c, 0, 0);
+      (window.__snaps ??= {})[${JSON.stringify(name)}] = g.getImageData(0, 0, t.width, t.height).data;
+    })()`);
+}
+
+/**
+ * How many pixels of two kept views are not the same colour exactly.
+ * @param {(expr: string) => Promise<any>} evaluate
+ * @param {string} a
+ * @param {string} b
+ * @returns {Promise<number>}
+ */
+function viewDiffer(evaluate, a, b) {
+  return evaluate(`(() => {
+      const x = window.__snaps[${JSON.stringify(a)}], y = window.__snaps[${JSON.stringify(b)}];
+      if (x.length !== y.length) return x.length / 4;
+      let n = 0;
+      for (let i = 0; i < x.length; i += 4)
+        if (x[i] !== y[i] || x[i + 1] !== y[i + 1] || x[i + 2] !== y[i + 2] || x[i + 3] !== y[i + 3]) n++;
+      return n;
+    })()`);
+}
+
+/** @param {(expr: string) => Promise<any>} evaluate @returns {Promise<number>} */
+function viewPixels(evaluate) {
+  return evaluate(
+    "(() => { const c = document.querySelector('#view canvas'); return c.width * c.height; })()",
+  );
+}
+
+/**
+ * The inertia scenario: the Inertia switch of the 3D view, on the mecanum
+ * example that the page opens with, then on the mecanum template in the
+ * builder. What is drawn is read from what the page reports of its scene and
+ * from the pixels of the view; what an edit gave, from the properties panel.
+ * @param {(m: string, p?: object) => Promise<any>} s
+ * @param {(expr: string) => Promise<any>} evaluate
+ * @param {Record<string, unknown>} out
+ * @param {string[]} problems
+ * @param {number} deadline
+ */
+async function runInertia(s, evaluate, out, problems, deadline) {
+  /** @typedef {{ checked: boolean, shown: { boxes: number, selected: string | null, shortened: number } | null, note: string | null, link: string | null }} Said */
+  /** What the page says of the switch. @returns {Promise<Said>} */
+  const said = async () => {
+    const r = await evaluate(`(() => {
+      const note = document.getElementById('hint-inertia');
+      return {
+        checked: document.getElementById('opt-inertia').checked,
+        shown: document.body.dataset.inertia ?? null,
+        note: note.hidden ? null : note.textContent,
+        link: new URLSearchParams(location.search).get('ib'),
+      };
+    })()`);
+    return { ...r, shown: r.shown === null ? null : JSON.parse(r.shown) };
+  };
+  const flip = async () => {
+    await clickSelector(s, evaluate, "#opt-inertia");
+    await sleep(250);
+  };
+  /** @param {string} selector */
+  const pick = async (selector) => {
+    await clickSelector(s, evaluate, selector);
+    await sleep(300);
+  };
+  /** @param {unknown} a @param {unknown} b */
+  const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+  const total = await viewPixels(evaluate);
+  // The first-run panel lies over the 3D view: close it as a visitor would.
+  await evaluate(
+    "(() => { const b = document.getElementById('welcome-close'); if (b && !document.getElementById('welcome').hidden) b.click(); })()",
+  );
+  const NOTE =
+    "Purple boxes: the inertia of 8 of 11 links, each as the solid box with the same mass and moments. The largest is base_link's, 0.3 m long.";
+
+  // 0. A link with ib=1 opens with the boxes drawn; any other, without them.
+  const opened = await said();
+  out.opened = opened;
+  if (opened.link === "1") {
+    if (
+      !opened.checked ||
+      !same(opened.shown, { boxes: 8, selected: null, shortened: 0 }) ||
+      opened.note !== NOTE
+    )
+      problems.push(
+        `opened from a link with the boxes on, the page says ${JSON.stringify(opened)}`,
+      );
+    await flip();
+  }
+  const off = await said();
+  if (off.checked || off.shown !== null || off.note !== null || off.link !== null)
+    problems.push(`with the Inertia switch off the page says ${JSON.stringify(off)}`);
+  await viewSnap(evaluate, "off0");
+
+  // 1. Switched on: eight boxes, a sentence that says what they are, the flag in the link.
+  await flip();
+  const on = await said();
+  out.on = on;
+  if (!on.checked || !same(on.shown, { boxes: 8, selected: null, shortened: 0 }) || on.link !== "1")
+    problems.push(`with the Inertia switch on the page says ${JSON.stringify(on)}`);
+  if (on.note !== NOTE) problems.push(`the note on the boxes is '${on.note}'`);
+  await viewSnap(evaluate, "on0");
+  const covered = await viewDiffer(evaluate, "off0", "on0");
+  // Off and on again: the same picture, pixel for pixel (so that the counts below mean something).
+  await flip();
+  await viewSnap(evaluate, "off0b");
+  await flip();
+  await viewSnap(evaluate, "on0b");
+  const again = [
+    await viewDiffer(evaluate, "off0", "off0b"),
+    await viewDiffer(evaluate, "on0", "on0b"),
+  ];
+  out.picture = { pixels: total, changedByTheBoxes: covered, offAndOnAgain: again };
+  if (!(covered > total / 100))
+    problems.push(`the boxes changed ${covered} of ${total} pixels of the view`);
+  if (!same(again, [0, 0]))
+    problems.push(`off and on again, the view differs in ${JSON.stringify(again)} pixels`);
+
+  // 2. A box goes with its link: turn a wheel by an eighth of a turn. The pixels that the
+  // switch changes are where the boxes are; they are not the same pixels as before.
+  /** @param {string} joint @param {number} value */
+  const setJoint = (joint, value) =>
+    evaluate(`(() => {
+      const i = document.querySelector('#joints input[type=range][aria-label="${joint}"]');
+      i.value = String(${value});
+      i.dispatchEvent(new Event('input', { bubbles: true }));
+      return Number(i.value);
+    })()`);
+  /** Pixels that the boxes cover in one pair of pictures and not in the other. @param {string[]} n */
+  const maskDiffers = (n) =>
+    evaluate(`(() => {
+      const [a, b, c, d] = ${JSON.stringify(n)}.map((k) => window.__snaps[k]);
+      const differs = (x, y, i) => x[i] !== y[i] || x[i + 1] !== y[i + 1] || x[i + 2] !== y[i + 2];
+      let n = 0;
+      for (let i = 0; i < a.length; i += 4) if (differs(a, b, i) !== differs(c, d, i)) n++;
+      return n;
+    })()`);
+  const wheel = "front_left_wheel_joint";
+  const turned = await setJoint(wheel, Math.PI / 4);
+  await sleep(250);
+  await viewSnap(evaluate, "on1");
+  await flip();
+  await viewSnap(evaluate, "off1");
+  await flip();
+  const wheelTurned = await viewDiffer(evaluate, "off0", "off1");
+  const boxMoved = await maskDiffers(["off0", "on0", "off1", "on1"]);
+  const boxStill = await maskDiffers(["off0", "on0", "off0b", "on0b"]);
+  await setJoint(wheel, 0);
+  await sleep(250);
+  await viewSnap(evaluate, "on2");
+  const back = await viewDiffer(evaluate, "on0", "on2");
+  out.follows = {
+    joint: wheel,
+    rad: turned,
+    pixelsOfTheWheelThatChanged: wheelTurned,
+    pixelsWhereTheBoxesMoved: boxMoved,
+    withoutTurning: boxStill,
+    pixelsOffAfterTurningBack: back,
+  };
+  if (!(Math.abs(turned - Math.PI / 4) < 0.02)) problems.push(`the wheel was set to ${turned} rad`);
+  if (!(wheelTurned > 20)) problems.push("turning the wheel did not change the view");
+  if (!(boxMoved > 20))
+    problems.push(
+      `the wheel's inertia box did not turn with the wheel (${boxMoved} pixels of the boxes moved)`,
+    );
+  if (boxStill !== 0) problems.push(`with no joint moved, ${boxStill} pixels of the boxes moved`);
+  if (back !== 0) problems.push(`turned back, the view differs in ${back} pixels`);
+
+  // 3. The selected link's box in the colour of the selection, and its size in the details.
+  const row = () =>
+    evaluate(
+      "(() => { const dt = [...document.querySelectorAll('#details dt')].find((e) => e.textContent === 'Inertia as a box'); return dt ? dt.nextElementSibling.textContent : null; })()",
+    );
+  await pick('#tree .t-link[data-link="base_link"]');
+  const withInertia = { shown: (await said()).shown, row: await row() };
+  await pick('#tree .t-link[data-link="base_footprint"]');
+  const without = { shown: (await said()).shown, row: await row() };
+  out.selected = { base_link: withInertia, base_footprint: without };
+  if (
+    !same(withInertia, {
+      shown: { boxes: 8, selected: "base_link", shortened: 0 },
+      row: "0.3 × 0.2 × 0.06 m",
+    })
+  )
+    problems.push(`with base_link selected the page says ${JSON.stringify(withInertia)}`);
+  if (!same(without, { shown: { boxes: 8, selected: null, shortened: 0 }, row: null }))
+    problems.push(
+      `with a link that has no inertial selected the page says ${JSON.stringify(without)}`,
+    );
+
+  // 4. In the builder. The switch stays on for the new robot.
+  const version = () => evaluate("Number(document.body.dataset.version || 0)");
+  /** @param {number} after */
+  const waitVersion = async (after) => {
+    while (Date.now() < deadline) {
+      if ((await version()) > after && (await evaluate("document.body.dataset.state")) === "ready")
+        return;
+      await sleep(50);
+    }
+    throw new Error("the builder did not update");
+  };
+  /** A number typed into a field of the properties panel. @param {string} key @param {number} value */
+  const type = async (key, value) => {
+    const v = await version();
+    await typeInto(s, evaluate, `[data-key="${key}"]`, String(value));
+    await waitVersion(v);
+    await sleep(150);
+  };
+  /** @param {string} key */
+  const field = (key) =>
+    evaluate(`Number(document.querySelector('[data-key="${key}"]')?.value ?? NaN)`);
+  const boxText = () =>
+    evaluate("document.querySelector('[data-key=\"inertial.box\"]')?.textContent ?? null");
+  /** The sides in a text like "0.3 × 0.2 × 0.06 m". @param {string | null} t */
+  const sides = (t) =>
+    t === null || !t.endsWith(" m") ? [] : t.slice(0, -2).split(" × ").map(Number);
+  await evaluate(
+    "(() => { const t = document.getElementById('template'); t.value = 'mecanum'; t.dispatchEvent(new Event('change')); })()",
+  );
+  await clickSelector(s, evaluate, "#btn-create");
+  await waitVersion(-1);
+  await sleep(300);
+  // What the exported URDF holds: the links with an inertial, and the chassis.
+  const inUrdf = await evaluate(`(() => {
+    const d = new DOMParser().parseFromString(document.getElementById('urdf').textContent, 'application/xml');
+    const links = [...d.querySelectorAll('link')];
+    const base = links.find((l) => l.getAttribute('name') === 'base_link');
+    const box = base && base.querySelector('collision box');
+    return {
+      links: links.length,
+      inertials: links.filter((l) => l.querySelector('inertial')).length,
+      chassis: box ? box.getAttribute('size').trim().split(/\\s+/).map(Number) : null,
+    };
+  })()`);
+  const built = await said();
+  await pick('#tree .t-link[data-link="base_link"]');
+  const t0 = await boxText();
+  const chassis = /** @type {number[]} */ (inUrdf.chassis ?? []);
+  const wanted = `${[...chassis]
+    .sort((a, b) => b - a)
+    .map((v) => String(Number(v.toPrecision(4))))
+    .join(" × ")} m`;
+  out.built = { ...inUrdf, shown: built.shown, note: built.note, box: t0 };
+  if (!(inUrdf.inertials >= 6) || built.shown?.boxes !== inUrdf.inertials)
+    problems.push(
+      `the template robot has ${inUrdf.inertials} inertials and the view draws ${built.shown?.boxes} boxes`,
+    );
+  if (chassis.length !== 3 || t0 !== wanted)
+    problems.push(`the chassis is ${JSON.stringify(chassis)} and its inertia box is '${t0}'`);
+  if ((await said()).shown?.selected !== "base_link")
+    problems.push("the selected link's box is not in the colour of the selection");
+
+  // A new mass: the same body, heavier. The tensor scales, the box stays, and so does the view.
+  await viewSnap(evaluate, "b0");
+  const mass = await field("inertial.mass");
+  const izz = await field("inertial.izz");
+  await type("inertial.mass", mass * 2);
+  await viewSnap(evaluate, "b1");
+  const heavier = {
+    mass: [mass, await field("inertial.mass")],
+    izz: [izz, await field("inertial.izz")],
+    box: await boxText(),
+    pixelsChanged: await viewDiffer(evaluate, "b0", "b1"),
+  };
+  out.heavier = heavier;
+  if (
+    !(Math.abs(heavier.mass[1] - 2 * mass) < 1e-9) ||
+    !(Math.abs(heavier.izz[1] / izz - 2) < 1e-4) ||
+    heavier.box !== t0 ||
+    heavier.pixelsChanged !== 0
+  )
+    problems.push(`twice the mass gave ${JSON.stringify(heavier)}`);
+
+  // A larger moment about z with the same mass: no longer the chassis, a flatter box.
+  await type("inertial.izz", heavier.izz[1] * 1.04);
+  await viewSnap(evaluate, "b2");
+  const flatter = { box: await boxText(), pixelsChanged: await viewDiffer(evaluate, "b1", "b2") };
+  out.flatter = flatter;
+  const [f0, f1] = [sides(t0), sides(flatter.box)];
+  if (
+    f1.length !== 3 ||
+    !(f1[2] < f0[2] * 0.9) ||
+    !(f1[0] > f0[0]) ||
+    !(flatter.pixelsChanged > 20) ||
+    (await said()).shown?.boxes !== inUrdf.inertials
+  )
+    problems.push(`a moment about z larger by 4 % gave ${JSON.stringify(flatter)}`);
+
+  // A moment that is more than the other two together: no body has it, and no box is drawn.
+  await type("inertial.izz", heavier.izz[1] * 100);
+  const none = { box: await boxText(), ...(await said()) };
+  out.none = { box: none.box, shown: none.shown, note: none.note };
+  if (
+    none.box !== "none: no body has this inertia" ||
+    !same(none.shown, { boxes: inUrdf.inertials - 1, selected: null, shortened: 0 }) ||
+    !String(none.note).endsWith(
+      " 1 inertial gives no box: no mass, no inertia, or an inertia that no body has (see the findings).",
+    )
+  )
+    problems.push(`an inertia that no body has gave ${JSON.stringify(out.none)}`);
+
+  // Moments of 1e200 kg m²: a cube of 1e100 m, which is no size for a graphics card. It is
+  // drawn as long as the view reaches (the view is inside it, and tinted all over), the
+  // numbers stay what they are, and the page logs no error (checked at the end of the run).
+  for (const k of ["izz", "iyy", "ixx"]) await type(`inertial.${k}`, 1e200);
+  await viewSnap(evaluate, "b4");
+  const giant = { box: await boxText(), ...(await said()) };
+  const tinted = await viewDiffer(evaluate, "b1", "b4");
+  out.giant = { box: giant.box, shown: giant.shown, note: giant.note, pixelsTinted: tinted };
+  if (
+    !/^1e\+100 × 1e\+100 × 1e\+100 m$/.test(String(giant.box)) ||
+    !same(giant.shown, { boxes: inUrdf.inertials, selected: "base_link", shortened: 1 }) ||
+    !/ The largest is base_link's, 1e\+100 m long\. 1 box is longer than the view reaches and is drawn [0-9.]+ m long\.$/.test(
+      String(giant.note),
+    ) ||
+    !(tinted > total * 0.95)
+  )
+    problems.push(`a cube of 1e100 m gave ${JSON.stringify(out.giant)}`);
+
+  // From the geometry again: the chassis, at its doubled mass, and the picture it had.
+  const v = await version();
+  await clickSelector(s, evaluate, '[data-action="compute-inertia"]');
+  await waitVersion(v);
+  await sleep(150);
+  await viewSnap(evaluate, "b3");
+  const computed = {
+    box: await boxText(),
+    mass: await field("inertial.mass"),
+    shown: (await said()).shown,
+    pixelsOff: await viewDiffer(evaluate, "b1", "b3"),
+  };
+  out.computed = computed;
+  if (
+    computed.box !== t0 ||
+    !(Math.abs(computed.mass - 2 * mass) < 1e-9) ||
+    !same(computed.shown, { boxes: inUrdf.inertials, selected: "base_link", shortened: 0 }) ||
+    computed.pixelsOff !== 0
+  )
+    problems.push(`computed from the geometry again: ${JSON.stringify(computed)}`);
+}
+
+/**
  * The handles scenario: the arrows and rings on the selected link of a
  * template robot, with real mouse events. What a drag wrote is read from the
  * URDF that the page shows; where a handle is, from what the page reports.
@@ -1296,34 +1659,10 @@ async function runGizmo(s, evaluate, out, problems, deadline) {
       "(() => { const b = document.querySelector('#view canvas').getBoundingClientRect(); return [Math.round(b.left + 30), Math.round(b.top + b.height * 0.62)]; })()",
     );
   /** Keep what the 3D view shows now under a name. @param {string} name */
-  const snap = (name) =>
-    evaluate(`(() => {
-      const c = document.querySelector('#view canvas');
-      const t = document.createElement('canvas');
-      t.width = c.width; t.height = c.height;
-      const g = t.getContext('2d');
-      g.drawImage(c, 0, 0);
-      (window.__snaps ??= {})[${JSON.stringify(name)}] = g.getImageData(0, 0, t.width, t.height).data;
-    })()`);
-  /**
-   * How many pixels of two kept views are not the same colour exactly.
-   * @param {string} a
-   * @param {string} b
-   * @returns {Promise<number>}
-   */
-  const differ = (a, b) =>
-    evaluate(`(() => {
-      const x = window.__snaps[${JSON.stringify(a)}], y = window.__snaps[${JSON.stringify(b)}];
-      if (x.length !== y.length) return x.length / 4;
-      let n = 0;
-      for (let i = 0; i < x.length; i += 4)
-        if (x[i] !== y[i] || x[i + 1] !== y[i + 1] || x[i + 2] !== y[i + 2] || x[i + 3] !== y[i + 3]) n++;
-      return n;
-    })()`);
-  const pixels = () =>
-    evaluate(
-      "(() => { const c = document.querySelector('#view canvas'); return c.width * c.height; })()",
-    );
+  const snap = (name) => viewSnap(evaluate, name);
+  /** How many pixels of two kept views are not the same colour exactly. @param {string} a @param {string} b */
+  const differ = (a, b) => viewDiffer(evaluate, a, b);
+  const pixels = () => viewPixels(evaluate);
   /** @param {string} selector */
   const pick = async (selector) => {
     await clickSelector(s, evaluate, selector);

@@ -12,6 +12,7 @@ import {
   parentJointOf,
   subtree,
 } from "../core/builder/document.js";
+import { inertiaBoxText } from "../core/inertiabox.js";
 
 /** @typedef {import("../core/builder/document.js").RobotDoc} RobotDoc */
 /** @typedef {import("../core/builder/document.js").Vec3} Vec3 */
@@ -508,6 +509,20 @@ export function renderProperties(host, doc, sel, hooks) {
           ),
           "kg m²",
         ),
+      );
+      out.push(
+        row("As a box", [
+          h(
+            "span",
+            {
+              class: "prop-text",
+              "data-key": "inertial.box",
+              title:
+                "The solid box of uniform density with this mass and these moments, the longest side first. The Inertia switch of the 3D view draws it.",
+            },
+            [inertiaBoxText(inert.mass, inert.inertia)],
+          ),
+        ]),
       );
     }
     out.push(

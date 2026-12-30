@@ -4,6 +4,92 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [1.8.0] - 2026-12-30
+
+Validation: software tests only; nothing here touches a robot.
+
+A robot description carries six numbers of inertia for every link, and the
+3D view showed none of them. They are now drawn as boxes that can be held
+against the links.
+
+### Added
+
+- **Inertia as boxes** ([model.md](docs/model.md#inertia-as-boxes)). The
+  view's new **Inertia** switch draws, for every link that has an inertial,
+  the solid box of uniform density with the link's mass and moments, at its
+  centre of mass and on its principal axes, as Gazebo's inertia view does.
+  A box the size of its link is an inertia that fits; a box far larger or
+  smaller is one to look at again. On the bundled examples, whose files
+  are unmodified:
+  - every box of studio_mecanum and of RRBot is its link;
+  - TurtleBot3's caster of 5 g has the inertia of a cube of 1.1 m;
+  - the URDF tutorial robot has cubes of 35 cm for the 50 g parts of its
+    gripper, and cubes of 2.4 cm on its body of 10 kg.
+- **A sentence under the view** says how many links have a box and whose
+  box is the longest: a box of a metre on a small robot fills the view, and
+  the sentence says whose it is.
+- **Inertia as a box** in the details of a link and **As a box** in the
+  builder's properties: the sides in metres, or why there is no box (no
+  mass, no inertia, an inertia that no body has).
+- The boxes go with their links: with the joint sliders, in a simulation,
+  and under the builder's handles while a joint is dragged. The selected
+  link's box is in the colour of the selection. The switch is kept in a
+  copied link.
+- `scripts/browser-smoke.mjs --inertia` (the scenario under Verification).
+
+### Changed
+
+- At phone width the line under the 3D view is no longer hidden as a
+  whole: the words on the mouse still are, the sentence on the inertia
+  boxes is shown (not while a simulation runs: its readout and the sticks
+  need the room).
+
+### Verification
+
+- 472 Node tests (465 in 1.7.0); coverage of `src/core` 99.7 % lines,
+  97.1 % branches, 98.6 % functions, with thresholds enforced.
+  `src/core/inertiabox.js` is covered in full:
+  - the boxes of the solids whose inertia is known: a box is its own box, a
+    cylinder of radius r is a square of side 1.73 r, a sphere is a cube of
+    side 1.55 r;
+  - 400 random boxes turned at random: the box comes back on its axes, and
+    the inertia of the box that is drawn is the tensor;
+  - 300 bodies of random point masses: each side squared is twelve times
+    the variance of the mass along it, and no side is more than 1.73 times
+    the body's extent. So a box more than 1.73 times as long as its link is
+    the inertia of no body of the link's size;
+  - the tensors that give no box, and the boxes of the four bundled
+    examples.
+- A new browser scenario in CI (`--inertia`, headless Chrome, both themes,
+  once from a link that has the switch on) and after every deploy against
+  the live site, with real clicks and typing:
+  - on studio_mecanum, eight boxes and the sentence; switched off and on
+    again, the view is the same pixel for pixel;
+  - a wheel turned by an eighth of a turn takes its box with it: the
+    pixels that the boxes cover change, and none change when nothing is
+    turned;
+  - the selected link's box is the one in the colour of the selection, and
+    the details give its size;
+  - in the builder, the chassis's box is the chassis; twice the mass leaves
+    the box and the picture as they were; a moment larger by 4 % gives a
+    flatter box; a moment a hundred times larger gives none, and the
+    sentence says so; computed from the geometry again, the picture is
+    what it was.
+- **An absurd inertia is drawn and logs nothing.** Moments of 1e200 kg m²
+  are a cube of 1e100 m. Before this was handled, a file with such a link
+  made the 3D library log errors, and a box of a kilometre was not drawn
+  at all: found by opening such a file while this was written, not
+  reported by anyone. A box is now drawn as far as the view reaches, the
+  sentence says how many are, and the numbers stay what they are. The
+  scenario types such moments and checks that the whole view is tinted and
+  that the page logs no error.
+- The handles scenario runs once more in CI with the boxes drawn: what a
+  drag showed is the edited robot, pixel for pixel. Tried once with the
+  boxes left out of the drag: 11,655 of 534,352 pixels differ, and the
+  scenario fails.
+- axe-core: no violations with the boxes shown, in both themes in CI, and
+  at phone width on the development machine.
+
 ## [1.7.0] - 2026-12-30
 
 Validation: software tests only; nothing here touches a robot.

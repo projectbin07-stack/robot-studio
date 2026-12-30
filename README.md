@@ -281,6 +281,10 @@ Details, formats and how each export is verified: [docs/builder.md](docs/builder
 - **3D view** (three.js): STL, OBJ and COLLADA meshes with colours and
   textures, orbit/pan/zoom, shadows, grid, visual / collision / both, link
   frames, joint axes, centre of mass, click to select, Z up (REP 103).
+- **Inertia you can see:** each link's inertia drawn as the solid box with
+  the same mass and moments, as Gazebo's inertia view does. A box the size
+  of its link fits; a cube of a metre on a caster of 3 cm is a tensor to
+  look at again ([docs/model.md](docs/model.md#inertia-as-boxes)).
 - **Joint sliders** that respect limits (continuous joints ±π, mimic joints
   follow) and drive urdf-inspector's forward kinematics live.
 - **Live checks:** urdf-inspector's 73 checks run on the expanded model;
@@ -304,6 +308,10 @@ Details, formats and how each export is verified: [docs/builder.md](docs/builder
 | ![URDF tutorial robot in the dark theme with a selected link](docs/img/r2d2-dark.png) | ![studio_mecanum at phone width](docs/img/phone-dark.png) |
 
 ![TurtleBot3 Burger from its unmodified xacro description, with findings](docs/img/turtlebot3-light.png)
+
+| Inertia as boxes: every box is its link                                                                                 | The same switch on the URDF tutorial robot: 0.001 kg m² for every link                                                                                          |
+| ----------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| ![studio_mecanum with each link's inertia drawn as a purple box of the link's size](docs/img/inertia-mecanum-light.png) | ![The URDF tutorial robot with cubes of 35 cm for the 50 g parts of its gripper and cubes of 2.4 cm on its 10 kg body and legs](docs/img/inertia-r2d2-dark.png) |
 
 ## Quick start
 

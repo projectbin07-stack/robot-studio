@@ -463,6 +463,19 @@ canvas:focus-visible,
   pointer-events: none;
 }
 
+/* What the inertia boxes are: on a ground of its own, for the boxes may fill the view. */
+#hint-inertia:not([hidden]) {
+  display: block;
+  width: fit-content;
+  max-width: 100%;
+  margin-top: 3px;
+  padding: 3px 8px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--panel) 90%, transparent);
+  color: var(--text);
+}
+
 .dropping {
   display: none;
   position: absolute;
@@ -675,8 +688,12 @@ body.is-dragging .dropping {
   .side {
     overflow: visible;
   }
-  .hint {
+  /* The words on the mouse are of no use to a finger; what the inertia boxes are, is. */
+  #hint-pointer {
     display: none;
+  }
+  #hint-inertia:not([hidden]) {
+    margin-top: 0;
   }
 }
 
@@ -765,6 +782,13 @@ fieldset.params legend {
 .prop .unit {
   color: var(--muted);
   font-size: 11.5px;
+}
+
+/* A value that is shown, not typed. */
+.prop-text {
+  font-family: var(--mono);
+  font-size: 12.5px;
+  padding: 3px 0;
 }
 
 input.invalid {
@@ -1024,12 +1048,22 @@ fieldset.layers legend {
   }
 }
 
+/* A simulation's readout stands above the sentence on the inertia boxes. */
+.viewport:has(#hint-inertia:not([hidden])) .sim-hud {
+  bottom: 62px;
+}
+
 @media (max-width: 760px) {
-  .sim-hud {
+  .sim-hud,
+  .viewport:has(#hint-inertia:not([hidden])) .sim-hud {
     bottom: 8px;
   }
   .sticks {
     bottom: 110px;
+  }
+  /* The readout and the sticks need the room at this width: the sentence waits. */
+  body.simulating #hint-inertia:not([hidden]) {
+    display: none;
   }
 }
 

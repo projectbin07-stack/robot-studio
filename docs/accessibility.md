@@ -25,15 +25,21 @@ panel and the sliders, and what a handle does to a joint the Origin fields
 of the Properties panel do with the keyboard. Move, Rotate and No handles
 are buttons like the others of the toolbar.
 
+The inertia boxes are a picture. What they say is also in words: the
+sentence under the view (how many links have a box, and whose is the
+longest; it is marked as a status message) and **Inertia as a box** in
+the details of each link. The switch is a check box of the toolbar.
+
 ## How it is checked in CI
 
 The browser job (`ci.yml`, headless Chrome) runs, on every push:
 
 - **axe-core 4.14.0** (vendored, MPL-2.0, `vendor/axe-core`) with the WCAG
   2.1 A and AA rules after the default page in both themes, at phone width,
-  the builder, the simulation, the ROS 2 live view against the fake
-  rosbridge server, a replay with the comparison, the guided example and
-  three keyboard runs. Any violation fails the job; the reports are in the
+  the builder, the builder's handles and the inertia boxes (each in both
+  themes), the simulation, the ROS 2 live view against the fake rosbridge
+  server, a replay with the comparison, the guided example and three
+  keyboard runs. Any violation fails the job; the reports are in the
   `browser-screenshots` artifact (`axe-*.json`).
 - **Keyboard only** (`browser-smoke.mjs --keyboard`, real key events over
   DevTools): Tab to the tree, arrows and Enter select a link, ← goes to the

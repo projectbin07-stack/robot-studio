@@ -4,7 +4,7 @@
 
 import { EXAMPLES, exampleFs, findExample } from "../core/examples.js";
 import { loadModel } from "../core/model.js";
-import { sliders } from "../core/scene.js";
+import { inertiaSummary, sliders } from "../core/scene.js";
 import { treeKeyTarget } from "../core/treenav.js";
 import { initWelcome } from "./welcome.js";
 import { CHECKS } from "../../vendor/urdf-inspector/src/core/findings.js";
@@ -15,6 +15,7 @@ import { RobotView } from "./view3d.js";
 import { OriginGizmo } from "./gizmo.js";
 import { forwardKinematics } from "../../vendor/urdf-inspector/src/core/fk.js";
 import { VERSION } from "../core/version.js";
+import { inertiaBoxText } from "../core/inertiabox.js";
 import { Editor } from "../core/builder/editor.js";
 import { EditError } from "../core/builder/ops.js";
 import { importUrdf, toUrdf } from "../core/builder/urdf.js";
@@ -322,6 +323,7 @@ for (const [id, key] of /** @type {const} */ ([
   ["opt-frames", "frames"],
   ["opt-axes", "axes"],
   ["opt-com", "com"],
+  ["opt-inertia", "inertia"],
 ]))
   $(id).addEventListener("change", (e) => {
     state[key] = /** @type {HTMLInputElement} */ (e.target).checked;
@@ -339,13 +341,35 @@ function syncOptions() {
   /** @type {HTMLInputElement} */ ($("opt-frames")).checked = state.frames;
   /** @type {HTMLInputElement} */ ($("opt-axes")).checked = state.axes;
   /** @type {HTMLInputElement} */ ($("opt-com")).checked = state.com;
+  /** @type {HTMLInputElement} */ ($("opt-inertia")).checked = state.inertia;
   view.applyOptions({
     geometry: state.geometry,
     frames: state.frames,
     axes: state.axes,
     com: state.com,
+    inertia: state.inertia,
   });
+  // What the purple boxes are, and which is the largest: it may be all that the view shows.
+  const robot = model?.report?.robot;
+  const note = $("hint-inertia");
+  note.hidden = !(state.inertia && robot);
+  let text = state.inertia && robot ? inertiaSummary(robot).text : "";
+  const drawn = view.inertiaShown();
+  if (text && drawn.shortened > 0)
+    text +=
+      ` ${drawn.shortened === 1 ? "1 box is" : `${drawn.shortened} boxes are`} longer than the view reaches ` +
+      `and ${drawn.shortened === 1 ? "is" : "are"} drawn ${Number(drawn.reach.toPrecision(2))} m long.`;
+  // It is a status message: written only when it says something new, not at every edit.
+  if (note.textContent !== text) note.textContent = text;
+  inertiaReadout();
   saveUrl();
+}
+
+/** For tests: the inertia boxes the view draws now, and whose box is the selected one. */
+function inertiaReadout() {
+  const { boxes, selected, shortened } = view.inertiaShown();
+  if (state.inertia) document.body.dataset.inertia = JSON.stringify({ boxes, selected, shortened });
+  else delete document.body.dataset.inertia;
 }
 
 $("btn-download").addEventListener("click", () => {
@@ -741,6 +765,7 @@ function select(sel) {
         : (tree?.joints.get(sel.name)?.child ?? null);
   updateGizmo(state.q, false);
   view.highlight(link);
+  inertiaReadout();
   renderDetails(sel);
   saveUrl();
 }
@@ -797,6 +822,8 @@ function renderDetails(sel) {
           "Inertia (kg m²)",
           `ixx ${g6(t.ixx)} iyy ${g6(t.iyy)} izz ${g6(t.izz)} ixy ${g6(t.ixy)} ixz ${g6(t.ixz)} iyz ${g6(t.iyz)}`,
         ]);
+      // The solid box with this mass and these moments: what the Inertia switch draws.
+      rows.push(["Inertia as a box", inertiaBoxText(l.inertial.mass, t)]);
     } else rows.push(["Inertial", "none"]);
     for (const kind of /** @type {const} */ (["visual", "collision"])) {
       const shapes = kind === "visual" ? l.visuals : l.collisions;

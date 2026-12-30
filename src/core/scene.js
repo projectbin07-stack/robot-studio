@@ -1,6 +1,7 @@
 // What the 3D view draws, computed without the DOM or three.js: shapes with
-// their colours and local transforms, joint axes and per-link poses as
-// column-major 4x4 matrices (the layout three.js Matrix4.fromArray reads).
+// their colours and local transforms, inertia boxes, joint axes and per-link
+// poses as column-major 4x4 matrices (the layout three.js Matrix4.fromArray
+// reads).
 // Poses come from urdf-inspector's forward kinematics.
 
 import {
@@ -10,7 +11,8 @@ import {
   massProperties,
   sliderRange,
 } from "../../vendor/urdf-inspector/src/core/fk.js";
-import { fromXyzRpy, normalize, norm } from "../../vendor/urdf-inspector/src/core/math.js";
+import { compose, fromXyzRpy, normalize, norm } from "../../vendor/urdf-inspector/src/core/math.js";
+import { inertiaBox } from "./inertiabox.js";
 
 /** @typedef {import("../../vendor/urdf-inspector/src/core/math.js").Transform} Transform */
 /** @typedef {import("../../vendor/urdf-inspector/src/core/urdf.js").Robot} Robot */
@@ -65,6 +67,70 @@ export function drawShapes(robot) {
     }
   }
   return out;
+}
+
+/**
+ * @typedef {object} DrawInertia
+ * @property {string} link
+ * @property {[number, number, number]} size sides of the box in metres, the longest first
+ * @property {number[]} local the box in the link frame (column-major 4x4): at the centre of mass, along the principal axes
+ */
+
+/**
+ * The inertia of every link as a box: the solid box of uniform density with
+ * the link's mass and its moments about the centre of mass. Links without
+ * an inertial, without mass, or with a tensor that no body has, have none.
+ * @param {Robot} robot
+ * @returns {DrawInertia[]}
+ */
+export function inertiaBoxes(robot) {
+  /** @type {DrawInertia[]} */
+  const out = [];
+  for (const link of robot.links) {
+    const i = link.inertial;
+    if (!i) continue;
+    const box = inertiaBox(i.mass, i.inertia);
+    if (!box) continue;
+    const frame = fromXyzRpy(i.origin.xyz, i.origin.rpy);
+    out.push({
+      link: link.name,
+      size: box.size,
+      local: matrix4(compose(frame, { R: box.R, p: [0, 0, 0] })),
+    });
+  }
+  return out;
+}
+
+/**
+ * The inertia boxes of a robot in a sentence, for the view: how many links
+ * have one and which is the largest. A box much larger than the robot is an
+ * inertia to check, and may be all that the view shows.
+ * @param {Robot} robot
+ * @returns {{ boxes: number, links: number, without: number, largest: { link: string, length: number } | null, text: string }}
+ *   without: inertials that give no box (no mass, no inertia, or an inertia that no body has)
+ */
+export function inertiaSummary(robot) {
+  const boxes = inertiaBoxes(robot);
+  const inertials = robot.links.filter((l) => l.inertial).length;
+  const without = inertials - boxes.length;
+  /** @type {DrawInertia | null} */
+  let big = null;
+  for (const b of boxes) if (big === null || b.size[0] > big.size[0]) big = b;
+  const largest = big ? { link: big.link, length: big.size[0] } : null;
+  const why = "no mass, no inertia, or an inertia that no body has (see the findings)";
+  let text;
+  if (inertials === 0) text = "No link has an inertial: there is no inertia to draw.";
+  else if (!largest)
+    text = `None of the ${inertials} inertial${inertials === 1 ? "" : "s"} gives a box: ${why}.`;
+  else {
+    text =
+      `Purple boxes: the inertia of ${boxes.length} of ${robot.links.length} links, each as the solid box ` +
+      `with the same mass and moments. The largest is ${largest.link}'s, ` +
+      `${Number(largest.length.toPrecision(3))} m long.`;
+    if (without > 0)
+      text += ` ${without} inertial${without === 1 ? " gives" : "s give"} no box: ${why}.`;
+  }
+  return { boxes: boxes.length, links: robot.links.length, without, largest, text };
 }
 
 /**
