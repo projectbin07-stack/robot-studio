@@ -1523,7 +1523,7 @@
   },
   {
     "name": "anchors, aliases and merge keys",
-    "yaml": "defaults: &defaults\n  type: revolute\n  effort: 10\n  limits: &lim [1, 2]\narm:\n  <<: *defaults\n  effort: 20\nwrist:\n  effort: 5\n  <<: *defaults\n  name: wrist\nboth:\n  <<: [*defaults, {type: fixed, extra: yes}]\nalias_value: *lim\ntwice:\n  <<: *defaults\n  <<: {type: prismatic}\n  effort: 1\nscalar_anchor: &s 3.5\nscalar_alias: *s\nlist: [*s, *lim, &inline 7, *inline]\n",
+    "yaml": "defaults: &defaults\n  type: revolute\n  effort: 10\n  limits: &lim [1, 2]\narm:\n  <<: *defaults\n  effort: 20\nwrist:\n  effort: 5\n  <<: *defaults\n  name: wrist\nboth:\n  <<: [*defaults, {kind: fixed, extra: yes}]\nalias_value: *lim\ntwice:\n  <<: *defaults\n  <<: {type: prismatic}\n  effort: 1\nscalar_anchor: &s 3.5\nscalar_alias: *s\nlist: [*s, *lim, &inline 7, *inline]\n",
     "value": {
       "t": "map",
       "v": [
@@ -1702,7 +1702,7 @@
                 },
                 {
                   "t": "str",
-                  "v": "fixed"
+                  "v": "revolute"
                 }
               ],
               [
@@ -1732,6 +1732,16 @@
                       "v": "2"
                     }
                   ]
+                }
+              ],
+              [
+                {
+                  "t": "str",
+                  "v": "kind"
+                },
+                {
+                  "t": "str",
+                  "v": "fixed"
                 }
               ],
               [

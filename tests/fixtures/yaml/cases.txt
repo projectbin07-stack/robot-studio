@@ -174,7 +174,7 @@ wrist:
   <<: *defaults
   name: wrist
 both:
-  <<: [*defaults, {type: fixed, extra: yes}]
+  <<: [*defaults, {kind: fixed, extra: yes}]
 alias_value: *lim
 twice:
   <<: *defaults
