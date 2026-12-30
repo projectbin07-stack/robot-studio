@@ -45,7 +45,7 @@ const REFUSALS = [
   ],
   ["the ellipsis", /'\.\.\.' is not supported/, 1],
   ["assignment expressions", /assignment expressions \(:=\) are not supported/, 1],
-  ["nan where Python goes by which object it is", /^TypeError: nan as an item to compare/, 10],
+  ["nan where Python goes by which object it is", /^TypeError: nan as an item to compare/, 13],
   [
     "a method of a value where Python goes by which object it belongs to",
     /^TypeError: a method of a value as an item to compare/,
@@ -119,7 +119,7 @@ test("expressions give what the official xacro gives for every case of the fixtu
     Object.fromEntries(REFUSALS.map(([reason, , count]) => [reason, count])),
   );
   const refusals = REFUSALS.reduce((n, [, , count]) => n + count, 0);
-  assert.equal(refusals, 73);
+  assert.equal(refusals, 76);
   assert.equal(same, CASES.length - refusals);
-  assert.equal(CASES.length, 1863);
+  assert.equal(CASES.length, 1884);
 });

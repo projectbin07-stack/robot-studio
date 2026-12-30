@@ -13,3 +13,4 @@ tests/fixtures/yaml/
 tests/fixtures/percent/
 tests/fixtures/strmethods/
 tests/fixtures/expr/
+tests/fixtures/format/

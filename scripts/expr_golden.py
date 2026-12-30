@@ -1882,7 +1882,30 @@ python.len('%r' % '\U0001f600')
 python.len('%a' % '\U0001f600')
 '%a' % '\U0001f600'
 '%a' % '\xe9\u20ac'
+# --- "is": one object or two
+() is ()
+python.tuple([]) is ()
+() is not ()
+(1,) is ()
+(lambda a: a is a)(python.set())
+True is 1
+1 is 1.0
+nan is None
+nan is 1.5
+nan is not None
+inf is inf
+'ab' is 'ab'
+'' is ''
+python.len is python.len
+python.int is python.int
+python.int is python.float
+dict is python.dict
+(lambda n: n is None)(float('nan'))
+
 # --- what Robot Studio refuses on purpose (docs/xacro.md says why)
+nan is nan
+nan is not nan
+(lambda n: n is n)(float('nan'))
 nan in [nan]
 [nan].count(nan)
 [nan].index(nan)

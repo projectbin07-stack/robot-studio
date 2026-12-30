@@ -785,7 +785,9 @@ class Processor {
       if (!k.startsWith("xmlns:")) continue;
       const old = target.attrs[k];
       if (old !== undefined && old !== v)
-        this.warn(`inconsistent namespace redefinitions for ${k}`);
+        this.warn(
+          `inconsistent namespace redefinitions for ${k}:\n old: ${old}\n new: ${v} (${this.currentFile()})`,
+        );
       else target.attrs[k] = v;
     }
   }

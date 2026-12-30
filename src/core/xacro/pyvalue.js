@@ -615,10 +615,13 @@ export function floatRepr(x) {
 }
 
 const NOT_PRINTABLE = /[\p{Zs}\p{Zl}\p{Zp}\p{Cc}\p{Cf}\p{Cs}\p{Co}\p{Cn}]/u;
+const NOT_ASCII = /[^\0-\x7f]/;
 
 /** Python repr() of a str. @param {string} s */
 export function strRepr(s) {
   textLength(s.length);
+  // Each character that is not ASCII is looked up, to see whether it prints.
+  if (NOT_ASCII.test(s)) spend(s.length);
   const q = s.includes("'") && !s.includes('"') ? '"' : "'";
   let out = q;
   for (const ch of s) {
@@ -1500,13 +1503,16 @@ const expText = (exp) => `e${exp < 0 ? "-" : "+"}${String(Math.abs(exp)).padStar
 /**
  * Format with a precision and a type letter f, e or g, as Python's "%"
  * does. `alt` is the "#" flag: always a decimal point, and trailing zeros
- * kept for g.
+ * kept for g. `dot0` is g as format() uses it for a float with a precision
+ * and no type: at least one digit after the point, and an exponent one
+ * digit sooner.
  * @param {number} x
  * @param {number} p
  * @param {string} type
  * @param {boolean} [alt]
+ * @param {boolean} [dot0]
  */
-export function formatFloat(x, p, type, alt = false) {
+export function formatFloat(x, p, type, alt = false, dot0 = false) {
   if (!Number.isFinite(x)) return floatRepr(x);
   if (type === "f") return fixedHalfEven(x, p) + (alt && p === 0 ? "." : "");
   const sign = x < 0 || Object.is(x, -0) ? "-" : "";
@@ -1520,19 +1526,23 @@ export function formatFloat(x, p, type, alt = false) {
   const { d, exp } = ax === 0 ? { d: "0".repeat(P), exp: 0 } : sciDigits(ax, P - 1);
   let mant;
   let tail = "";
-  if (exp < -4 || exp >= P) {
+  if (exp < -4 || exp >= (dot0 ? P - 1 : P)) {
     mant = `${d[0]}.${d.slice(1)}`;
     tail = expText(exp);
   } else if (exp >= 0) mant = `${d.slice(0, exp + 1)}.${d.slice(exp + 1)}`;
   else mant = `0.${"0".repeat(-exp - 1)}${d}`;
   if (!alt) mant = mant.replace(/0+$/, "").replace(/\.$/, "");
+  if (dot0 && tail === "" && !mant.includes(".")) mant += ".0";
   return sign + mant + tail;
 }
 
 /** Python ascii(): repr() with every non-ASCII character escaped. @param {PyValue} v */
-function asciiRepr(v) {
+export function asciiRepr(v) {
+  const text = pyRepr(v);
+  if (!NOT_ASCII.test(text)) return text;
+  spend(text.length);
   let out = "";
-  for (const ch of pyRepr(v)) {
+  for (const ch of text) {
     const c = /** @type {number} */ (ch.codePointAt(0));
     if (c < 0x80) out += ch;
     else if (c < 0x100) out += `\\x${c.toString(16).padStart(2, "0")}`;
@@ -1727,7 +1737,9 @@ function percentFormat(fmt, arg) {
     // needs no padding, and is not walked to find that out.
     const whole = sign + prefix + body;
     const pad = whole.length >= 2 * width ? 0 : Math.max(0, width - [...whole].length);
-    textLength(out.length + pad + sign.length + prefix.length + body.length);
+    // The work is in each piece; the limit is on all of them together.
+    textLength(pad + sign.length + prefix.length + body.length);
+    if (out.length + pad + body.length > LIMITS.text) textLength(out.length + pad + body.length);
     if (left) out += sign + prefix + body + " ".repeat(pad);
     else if (numeric && zero) out += sign + prefix + "0".repeat(pad) + body;
     else out += " ".repeat(pad) + sign + prefix + body;
@@ -1735,4 +1747,288 @@ function percentFormat(fmt, arg) {
   if (k < args.length && mapping === null)
     throw new PyError("TypeError", "not all arguments converted during string formatting");
   return out;
+}
+
+/**
+ * The parts of a format spec. `width` and `precision` are -1 when not
+ * given; `group` is how many digits stand between two separators.
+ * @typedef {{ fill: string, align: string, sign: string, z: boolean, alt: boolean,
+ *   width: number, sep: string, group: number, precision: number, type: string }} FormatSpec
+ */
+
+/**
+ * Reads a format spec as CPython does:
+ * [[fill]align][sign][z][#][0][width][grouping][.precision][type]
+ * @param {string} spec
+ * @param {string} defaultType what no type means: "s", "d" or "" (a float)
+ * @param {string} defaultAlign
+ * @returns {FormatSpec}
+ */
+function parseFormatSpec(spec, defaultType, defaultAlign) {
+  // A fill character beyond the basic plane is one character, not two.
+  const c = [...spec];
+  let pos = 0;
+  let fill = " ";
+  let align = defaultAlign;
+  let fillGiven = false;
+  let alignGiven = false;
+  if (c.length >= 2 && "<>=^".includes(c[1])) {
+    fill = c[0];
+    align = c[1];
+    fillGiven = true;
+    alignGiven = true;
+    pos = 2;
+  } else if (c.length >= 1 && "<>=^".includes(c[0])) {
+    align = c[0];
+    alignGiven = true;
+    pos = 1;
+  }
+  let sign = "";
+  if (pos < c.length && "+- ".includes(c[pos])) sign = c[pos++];
+  let z = false;
+  if (c[pos] === "z") {
+    z = true;
+    pos++;
+  }
+  let alt = false;
+  if (c[pos] === "#") {
+    alt = true;
+    pos++;
+  }
+  if (!fillGiven && c[pos] === "0") {
+    fill = "0";
+    // Zeros go between the sign and the digits of a number, and after text.
+    if (!alignGiven && defaultAlign === ">") align = "=";
+    pos++;
+  }
+  /** The digits here as a number, or -1 when there are none. */
+  const integer = () => {
+    let digits = "";
+    while (pos < c.length && c[pos] >= "0" && c[pos] <= "9") digits += c[pos++];
+    // Python reads the digits of every script; only these are read here.
+    if (pos < c.length && /^\p{Nd}$/u.test(c[pos]))
+      throw new PyError(
+        "ValueError",
+        `a digit that is not one of 0 to 9 in the format spec '${spec}' is not supported`,
+      );
+    if (digits === "") return -1;
+    if (digits.length > 19 || BigInt(digits) > 0x7fffffffffffffffn)
+      throw new PyError("ValueError", "Too many decimal digits in format string");
+    return Number(digits);
+  };
+  const width = integer();
+  if (width > 100_000) throw new PyError("ValueError", "the width or precision is too big");
+  let sep = "";
+  if (c[pos] === ",") {
+    sep = ",";
+    pos++;
+  }
+  if (c[pos] === "_") {
+    if (sep !== "") throw new PyError("ValueError", "Cannot specify both ',' and '_'.");
+    sep = "_";
+    pos++;
+  }
+  if (c[pos] === "," && sep === "_")
+    throw new PyError("ValueError", "Cannot specify both ',' and '_'.");
+  let precision = -1;
+  if (c[pos] === ".") {
+    pos++;
+    precision = integer();
+    if (precision < 0) throw new PyError("ValueError", "Format specifier missing precision");
+    // Of text, a precision is the most characters to keep: any number will do.
+    if (precision > 100_000 && defaultType !== "s")
+      throw new PyError("ValueError", "the width or precision is too big");
+  }
+  if (c.length - pos > 1) throw new PyError("ValueError", `Invalid format specifier '${spec}'`);
+  const type = pos < c.length ? c[pos] : defaultType;
+  let group = 0;
+  if (sep !== "") {
+    if (type === "" || "defgEGF%".includes(type)) group = 3;
+    // Binary, octal and hexadecimal digits are grouped by four, with "_" only.
+    else if ("boxX".includes(type) && sep === "_") group = 4;
+    else throw new PyError("ValueError", `Cannot specify '${sep}' with '${type}'.`);
+  }
+  return { fill, align, sign, z, alt, width, sep, group, precision, type };
+}
+
+/** @param {string} type @param {PyValue} v */
+const unknownFormatCode = (type, v) =>
+  new PyError("ValueError", `Unknown format code '${type}' for object of type '${typeName(v)}'`);
+
+/**
+ * The digits of a number with a separator between groups, filled with
+ * zeros up to a width, as CPython's _PyUnicode_InsertThousandsGrouping
+ * does: the zeros are grouped too, and no group starts with a separator.
+ * @param {string} digits
+ * @param {number} minWidth
+ * @param {number} group 0 for no grouping
+ * @param {string} sep
+ */
+function groupDigits(digits, minWidth, group, sep) {
+  let min = Math.max(0, minWidth);
+  let remaining = digits.length;
+  if (group === 0) return digits.padStart(Math.max(remaining, min, 1), "0");
+  spend(Math.max(remaining, min) >> 2);
+  /** @type {string[]} */
+  const parts = [];
+  for (;;) {
+    const len = Math.min(group, Math.max(remaining, min, 1));
+    const chars = Math.min(remaining, len);
+    parts.push("0".repeat(len - chars) + digits.slice(remaining - chars, remaining));
+    remaining -= chars;
+    min -= len;
+    if (remaining <= 0 && min <= 0) break;
+    min -= sep.length;
+  }
+  return parts.reverse().join(sep);
+}
+
+/**
+ * Lays a number out in its width: padding, sign, prefix, padding after the
+ * sign, grouped digits, decimal point, the rest, padding.
+ * @param {FormatSpec} f
+ * @param {boolean} negative
+ * @param {string} prefix "0x" and the like
+ * @param {string} digits the digits before the decimal point
+ * @param {string} decimal "." or nothing
+ * @param {string} rest what follows: decimals, an exponent, "%", or "inf"
+ * @param {number} [restWidth] the characters of `rest`, when not its length
+ */
+function numberLayout(f, negative, prefix, digits, decimal, rest, restWidth = rest.length) {
+  const sign = negative ? "-" : f.sign === "+" || f.sign === " " ? f.sign : "";
+  const fixed = sign.length + prefix.length + decimal.length + restWidth;
+  const min = f.fill === "0" && f.align === "=" ? f.width - fixed : 0;
+  // "inf", "nan" and a character have no digits to group or to fill up.
+  const grouped = digits === "" ? "" : groupDigits(digits, min, f.group, f.sep);
+  const pad = Math.max(0, f.width - fixed - grouped.length);
+  let left = 0;
+  let inner = 0;
+  let right = 0;
+  if (f.align === "<") right = pad;
+  else if (f.align === "^") {
+    left = pad >> 1;
+    right = pad - left;
+  } else if (f.align === "=") inner = pad;
+  else left = pad;
+  textLength(fixed + grouped.length + pad * f.fill.length);
+  return (
+    f.fill.repeat(left) +
+    sign +
+    prefix +
+    f.fill.repeat(inner) +
+    grouped +
+    decimal +
+    rest +
+    f.fill.repeat(right)
+  );
+}
+
+/** format() of a str. @param {string} s @param {FormatSpec} f */
+function formatText(s, f) {
+  if (f.type !== "s") throw unknownFormatCode(f.type, s);
+  if (f.sign !== "")
+    throw new PyError(
+      "ValueError",
+      `${f.sign === " " ? "Space" : "Sign"} not allowed in string format specifier`,
+    );
+  if (f.z)
+    throw new PyError(
+      "ValueError",
+      "Negative zero coercion (z) not allowed in string format specifier",
+    );
+  if (f.alt)
+    throw new PyError("ValueError", "Alternate form (#) not allowed in string format specifier");
+  if (f.align === "=")
+    throw new PyError("ValueError", "'=' alignment not allowed in string format specifier");
+  const body = f.precision >= 0 ? firstChars(s, f.precision) : s;
+  // A character takes two units at most: text of twice the width needs no padding.
+  const pad =
+    f.width < 0 || body.length >= 2 * f.width ? 0 : Math.max(0, f.width - [...body].length);
+  const left = f.align === ">" ? pad : f.align === "^" ? pad >> 1 : 0;
+  textLength(body.length + pad * f.fill.length);
+  return f.fill.repeat(left) + body + f.fill.repeat(pad - left);
+}
+
+/** format() of an int with one of the types b c d o x X n. @param {bigint} n @param {FormatSpec} f */
+function formatInteger(n, f) {
+  if (f.precision >= 0)
+    throw new PyError("ValueError", "Precision not allowed in integer format specifier");
+  if (f.z)
+    throw new PyError(
+      "ValueError",
+      "Negative zero coercion (z) not allowed in integer format specifier",
+    );
+  if (f.type === "c") {
+    if (f.sign !== "")
+      throw new PyError("ValueError", "Sign not allowed with integer format specifier 'c'");
+    if (f.alt)
+      throw new PyError(
+        "ValueError",
+        "Alternate form (#) not allowed with integer format specifier 'c'",
+      );
+    if (n < 0n || n > 0x10ffffn)
+      throw new PyError("OverflowError", "%c arg not in range(0x110000)");
+    if (n >= 0xd800n && n <= 0xdfffn) throw surrogate(Number(n));
+    return numberLayout(f, false, "", "", "", String.fromCodePoint(Number(n)), 1);
+  }
+  const abs = n < 0n ? -n : n;
+  // "n" goes by the locale, and Python starts in the "C" locale: no separators.
+  const base = f.type === "b" ? 2 : f.type === "o" ? 8 : f.type === "d" || f.type === "n" ? 10 : 16;
+  let digits = base === 10 ? intText(abs) : abs.toString(base);
+  if (f.type === "X") digits = digits.toUpperCase();
+  return numberLayout(f, n < 0n, f.alt && base !== 10 ? `0${f.type}` : "", digits, "", "");
+}
+
+/** format() of a float, or of an int with a type of floats. @param {number} x @param {FormatSpec} f */
+function formatReal(x, f) {
+  const percent = f.type === "%";
+  // "n" is "g" as the locale writes it, and Python starts in the "C" locale.
+  const type = percent ? "f" : f.type === "n" ? "g" : f.type;
+  const value = percent ? x * 100 : x;
+  let body;
+  if (type === "") {
+    if (f.precision >= 0) body = formatFloat(value, f.precision, "g", f.alt, true);
+    else {
+      // No type and no precision is repr(); "#" keeps a point before an exponent.
+      body = floatRepr(value);
+      if (f.alt && Number.isFinite(value) && !body.includes(".")) body = body.replace("e", ".e");
+    }
+  } else {
+    const lower = type.toLowerCase();
+    body = formatFloat(value, f.precision < 0 ? 6 : f.precision, lower, f.alt);
+    if (type !== lower) body = body.toUpperCase();
+  }
+  if (percent) body += "%";
+  let negative = body.startsWith("-");
+  if (negative) body = body.slice(1);
+  // "z": what rounds to zero is written without a minus sign.
+  if (f.z && negative && /^[0.]*(?:e[+-]\d+)?%?$/i.test(body)) negative = false;
+  const m = /** @type {RegExpExecArray} */ (/^(\d*)(\.?)(.*)$/s.exec(body));
+  return numberLayout(f, negative, "", m[1], m[2], m[3]);
+}
+
+/**
+ * Python's format(value, spec): what str.format() does with each field.
+ * @param {PyValue} v
+ * @param {string} spec
+ * @returns {string}
+ */
+export function formatValue(v, spec) {
+  if (spec === "") return pyStr(v);
+  if (typeof v === "string") return formatText(v, parseFormatSpec(spec, "s", "<"));
+  if (typeof v === "bigint" || typeof v === "boolean") {
+    const f = parseFormatSpec(spec, "d", ">");
+    if ("bcdoxXn".includes(f.type)) return formatInteger(BigInt(v), f);
+    if (!"eEfFgG%".includes(f.type)) throw unknownFormatCode(f.type, v);
+    const x = toFloat(v);
+    if (!Number.isFinite(x))
+      throw new PyError("OverflowError", "int too large to convert to float");
+    return formatReal(x, f);
+  }
+  if (typeof v === "number") {
+    const f = parseFormatSpec(spec, "", ">");
+    if (!"eEfFgGn%".includes(f.type)) throw unknownFormatCode(f.type, v);
+    return formatReal(v, f);
+  }
+  throw new PyError("TypeError", `unsupported format string passed to ${typeName(v)}.__format__`);
 }

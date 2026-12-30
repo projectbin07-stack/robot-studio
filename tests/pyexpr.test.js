@@ -106,7 +106,7 @@ test("strings, containers and comparisons behave like Python", () => {
     py("'{:.2f}|{:d}|{:g}|{:.1%}|{{}}'.format(2.675, 7, 0.5, 0.25)"),
     "2.67|7|0.5|25.0%|{}",
   );
-  assert.throws(() => py("'{:x}'.format(1)"), /not supported/);
+  assert.equal(py("'{:x}|{:>6}|{!r}'.format(255, 'a', 'b')"), "ff|     a|'b'");
   assert.throws(() => py("'{:d}'.format(1.5)"), /Unknown format code/);
   assert.throws(() => py("'{}{}'.format(1)"), /out of range/);
   assert.equal(

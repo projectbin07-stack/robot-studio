@@ -108,6 +108,10 @@ jobs:
         run: python scripts/percent_golden.py --check
       - name: Regenerate the expected results of str methods with Python and fail if they differ
         run: python scripts/str_golden.py --check
+      - name: Regenerate the expected results of str.format with Python and fail if they differ
+        run: python scripts/format_golden.py --check
+      - name: Regenerate the expected results of expressions with the official xacro and fail if they differ
+        run: python scripts/expr_golden.py --check
       - name: Compare Robot Studio's expansion with the goldens
         run: |
           node --test tests/xacro-golden.test.js

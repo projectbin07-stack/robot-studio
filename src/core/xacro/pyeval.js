@@ -16,6 +16,7 @@ import { parseExpression } from "./pyexpr.js";
 import {
   DotDict,
   LIMITS,
+  NAN_IDENTITY,
   PyClass,
   PyDict,
   PyError,
@@ -28,13 +29,14 @@ import {
   SET_ORDER,
   YamlList,
   asSet,
+  asciiRepr,
   beginWork,
   binary,
   checkInt,
   endWork,
   fixedHalfEven,
   floatRepr,
-  formatFloat,
+  formatValue,
   hostError,
   intersectSets,
   isNumber,
@@ -1637,51 +1639,171 @@ function stripChars(s, chars, left, right) {
 }
 
 /**
- * str.format with positional, numbered and named fields and the format
- * specs "", "d", ".Nf", ".Ne", ".Ng", "g".
- * @param {string} f
- * @param {PyValue[]} args
- * @param {Map<string, PyValue>} kw
+ * The digits of a field's number or of an index, or -1 when it is a name.
+ * @param {string} text
  */
-function strFormat(f, args, kw) {
-  let auto = 0;
-  let total = 0;
-  /** @param {string} piece */
-  const counted = (piece) => {
-    total += piece.length;
-    textLength(total);
-    return piece;
-  };
-  return f.replace(/\{\{|\}\}|\{([^{}:!]*)(?::([^{}]*))?\}/g, (m, field, spec) => {
-    spend();
-    if (m === "{{") return "{";
-    if (m === "}}") return "}";
-    /** @type {PyValue | undefined} */
-    let v;
-    if (field === "") v = args[auto++];
-    else if (/^\d+$/.test(field)) v = args[Number(field)];
-    else v = kw.get(field);
-    if (v === undefined)
-      throw new PyError("IndexError", `Replacement index ${field || auto - 1} out of range`);
-    if (!spec) return counted(pyStr(v));
-    const sm = /^\.(\d+)([fegFEG%]?)$|^([dg])$/.exec(spec);
-    if (!sm) throw new PyError("ValueError", `format spec '${spec}' is not supported`);
-    if (sm[3] === "d") {
-      if (typeof v !== "bigint" && typeof v !== "boolean")
+function fieldNumber(text) {
+  if (!/^[0-9]+$/.test(text)) {
+    // Python reads the digits of every script as a number here.
+    if (/^\p{Nd}+$/u.test(text))
+      throw new PyError(
+        "ValueError",
+        `str.format(): a number that is not written with 0 to 9 ('${text}') is not supported`,
+      );
+    return -1;
+  }
+  if (text.length > 15) throw new PyError("ValueError", "Too many decimal digits in format string");
+  return Number(text);
+}
+
+/**
+ * str.format() and str.format_map(), as CPython reads a template: "{}",
+ * "{0}" and "{name}", an attribute or an item of the argument ("{0.real}",
+ * "{0[1]}", "{limits[upper]}"), a conversion ("!r", "!s", "!a"), and a
+ * format spec, which may hold fields of its own ("{:{width}.{digits}f}").
+ * @param {string} template
+ * @param {PyValue[] | null} args null for format_map(), which has no positions
+ * @param {(name: string) => PyValue} named the value of a name, or its KeyError
+ */
+function strFormat(template, args, named) {
+  // Fields are numbered by themselves or by the template, never both.
+  let next = 0;
+  let numbering = "";
+
+  /** The value a field names. @param {string} field */
+  const fieldValue = (field) => {
+    let end = 0;
+    while (end < field.length && field[end] !== "." && field[end] !== "[") end++;
+    const first = field.slice(0, end);
+    const index = fieldNumber(first);
+    /** @type {PyValue} */
+    let obj;
+    if (first === "" || index >= 0) {
+      const mode = first === "" ? "automatic field numbering" : "manual field specification";
+      if (numbering === "") numbering = mode;
+      else if (numbering !== mode)
+        throw new PyError("ValueError", `cannot switch from ${numbering} to ${mode}`);
+      const at = first === "" ? next++ : index;
+      if (args === null)
+        throw new PyError("ValueError", "Format string contains positional fields");
+      if (at >= args.length)
         throw new PyError(
-          "ValueError",
-          `Unknown format code 'd' for object of type '${typeName(v)}'`,
+          "IndexError",
+          `Replacement index ${at} out of range for positional args tuple`,
         );
-      return counted(pyStr(asInt(v, "format")));
+      obj = args[at];
+    } else obj = named(first);
+    for (let p = end; p < field.length;) {
+      const c = field[p++];
+      if (c === ".") {
+        let q = p;
+        while (q < field.length && field[q] !== "." && field[q] !== "[") q++;
+        if (q === p) throw new PyError("ValueError", "Empty attribute in format string");
+        obj = attribute(obj, field.slice(p, q));
+        p = q;
+      } else if (c === "[") {
+        const q = field.indexOf("]", p);
+        if (q < 0) throw new PyError("ValueError", "Missing ']' in format string");
+        if (q === p) throw new PyError("ValueError", "Empty attribute in format string");
+        // An item is asked for by number when the key is one, and by text if not.
+        const key = field.slice(p, q);
+        const number = fieldNumber(key);
+        obj = subscript(obj, number >= 0 ? BigInt(number) : key);
+        p = q + 1;
+      } else
+        throw new PyError("ValueError", "Only '.' or '[' may follow ']' in format field specifier");
     }
-    if (!isNumber(v)) throw new PyError("ValueError", `format spec '${spec}' needs a number`);
-    if (sm[3] === "g") return counted(formatFloat(toFloat(v), 6, "g"));
-    if (sm[1].length > 6 || Number(sm[1]) > 100_000)
-      throw new PyError("ValueError", "the width or precision is too big");
-    const type = (sm[2] || "g").toLowerCase();
-    if (type === "%") return counted(`${fixedHalfEven(toFloat(v) * 100, Number(sm[1]))}%`);
-    return counted(formatFloat(toFloat(v), Number(sm[1]), type));
-  });
+    return obj;
+  };
+
+  /** @param {string} text @param {number} depth @returns {string} */
+  const build = (text, depth) => {
+    if (depth <= 0) throw new PyError("ValueError", "Max string recursion exceeded");
+    spend(text.length >> 4);
+    const n = text.length;
+    let out = "";
+    /** @param {string} piece */
+    const add = (piece) => {
+      // The work is in each piece; the limit is on all of them together.
+      textLength(piece.length);
+      out += piece;
+      if (out.length > LIMITS.text) textLength(out.length);
+    };
+    for (let i = 0; ;) {
+      const open = text.indexOf("{", i);
+      const close = text.indexOf("}", i);
+      const at = open < 0 ? close : close < 0 ? open : Math.min(open, close);
+      if (at < 0) {
+        add(text.slice(i));
+        return out;
+      }
+      const brace = text[at];
+      if (text[at + 1] === brace) {
+        // "{{" and "}}" are one brace of text.
+        add(text.slice(i, at + 1));
+        i = at + 2;
+        continue;
+      }
+      if (brace === "}") throw new PyError("ValueError", "Single '}' encountered in format string");
+      if (at + 1 >= n) throw new PyError("ValueError", "Single '{' encountered in format string");
+      add(text.slice(i, at));
+      spend();
+      // The name of the field ends at "!", ":" or "}"; what is in [ ] is part of it.
+      let k = at + 1;
+      for (; k < n; k++) {
+        const c = text[k];
+        if (c === "{") throw new PyError("ValueError", "unexpected '{' in field name");
+        if (c === "[") {
+          const e = text.indexOf("]", k + 1);
+          k = e < 0 ? n : e;
+        } else if (c === "}" || c === ":" || c === "!") break;
+      }
+      if (k >= n) throw new PyError("ValueError", "expected '}' before end of string");
+      const field = text.slice(at + 1, k);
+      let conversion = "";
+      let spec = "";
+      let nested = false;
+      let p = k + 1;
+      if (text[k] !== "}") {
+        let closed = false;
+        if (text[k] === "!") {
+          if (p >= n)
+            throw new PyError("ValueError", "end of string while looking for conversion specifier");
+          conversion = String.fromCodePoint(/** @type {number} */ (text.codePointAt(p)));
+          p += conversion.length;
+          if (p < n) {
+            const after = text[p++];
+            if (after === "}") closed = true;
+            else if (after !== ":")
+              throw new PyError("ValueError", "expected ':' after conversion specifier");
+          }
+        }
+        if (!closed) {
+          const start = p;
+          for (let depthOfBraces = 1; p < n; p++) {
+            if (text[p] === "{") {
+              nested = true;
+              depthOfBraces++;
+            } else if (text[p] === "}" && --depthOfBraces === 0) break;
+          }
+          if (p >= n) throw new PyError("ValueError", "unmatched '{' in format spec");
+          spec = text.slice(start, p);
+          p++;
+        }
+      }
+      /** @type {PyValue} */
+      let value = fieldValue(field);
+      if (conversion === "r") value = pyRepr(value);
+      else if (conversion === "s") value = pyStr(value);
+      else if (conversion === "a") value = asciiRepr(value);
+      else if (conversion !== "")
+        throw new PyError("ValueError", `Unknown conversion specifier ${conversion}`);
+      // The fields of a spec are filled in after the value is found.
+      add(formatValue(value, nested ? build(spec, depth - 1) : spec));
+      i = p;
+    }
+  };
+  return build(template, 2);
 }
 
 {
@@ -1985,7 +2107,17 @@ function strFormat(f, args, kw) {
     if (to - from < cpLength(sub)) return 0n;
     return BigInt(sub === "" ? to - from + 1 : occurrences(s.slice(a, z), sub));
   });
-  defFree(S, "format", (s, args, kw) => strFormat(s, args, kw));
+  defFree(S, "format", (s, args, kw) =>
+    strFormat(s, args, (name) => {
+      const v = kw.get(name);
+      if (v === undefined) throw new PyError("KeyError", pyRepr(name));
+      return v;
+    }),
+  );
+  // The names of the fields are keys of the one argument, a dict as a rule.
+  def(S, "format_map", 1, 1, (/** @type {string} */ s, mapping) =>
+    strFormat(s, null, (name) => subscript(mapping, name)),
+  );
 }
 
 {
@@ -2591,6 +2723,25 @@ function postfix(node, obj, scope) {
 }
 
 /**
+ * `a is b`. Numbers and text are one object when they are equal, which
+ * holds for what CPython keeps once (small ints, constants, names); other
+ * values are one object when they are.
+ * @param {PyValue} a
+ * @param {PyValue} b
+ */
+function same(a, b) {
+  // Python goes by whether two nans are one object, which is not known here.
+  if (typeof a === "number" && typeof b === "number" && Number.isNaN(a) && Number.isNaN(b))
+    throw new PyError("TypeError", NAN_IDENTITY);
+  // There is one empty tuple in all of Python.
+  if (isEmptyTuple(a) && isEmptyTuple(b)) return true;
+  return a === b;
+}
+
+/** @param {PyValue} v */
+const isEmptyTuple = (v) => v instanceof PyTuple && !(v instanceof PyRange) && v.items.length === 0;
+
+/**
  * @param {string} op
  * @param {PyValue} a
  * @param {PyValue} b
@@ -2630,9 +2781,9 @@ function compare(op, a, b) {
       return op === "in" ? r : !r;
     }
     case "is":
-      return a === b;
+      return same(a, b);
     case "is not":
-      return a !== b;
+      return !same(a, b);
   }
   const sa = asSet(a);
   const sb = asSet(b);

@@ -377,6 +377,58 @@ test("warnings: unknown attributes, redefined globals, include children", () => 
   assert.deepEqual(r.files, ["/p/main.xacro", "/p/i.xacro"]);
 });
 
+test("a namespace that an included file declares otherwise is kept, with a warning", () => {
+  const fs = memFs({
+    "/p/main.xacro": `<robot name="t" xmlns:xacro="http://www.ros.org/wiki/xacro" xmlns:foo="urn:one" xmlns:same="urn:same"><xacro:include filename="i.xacro"/><a/></robot>`,
+    "/p/i.xacro": `<robot xmlns:xacro="http://www.ros.org/wiki/xacro" xmlns:foo="urn:two" xmlns:bar="urn:bar" xmlns:same="urn:same"><b/></robot>`,
+  });
+  const r = expandXacro("/p/main.xacro", fs);
+  // The official xacro 2.1.1 writes the same element and the same warning.
+  assert.equal(
+    serializeXml(r.root).replace(/\n\s*/g, ""),
+    `<?xml version="1.0" ?><robot name="t" xmlns:bar="urn:bar" xmlns:foo="urn:one" xmlns:same="urn:same"><b/><a/></robot>`,
+  );
+  assert.deepEqual(
+    r.messages.map((m) => [m.level, m.text]),
+    [
+      [
+        "warning",
+        "inconsistent namespace redefinitions for xmlns:foo:\n old: urn:one\n new: urn:two (/p/i.xacro)",
+      ],
+    ],
+  );
+});
+
+test("xacro.tokenize: the separators are a set of characters, as the official reads them", () => {
+  /** @param {string} args */
+  const tok = (args) => expand(`<a v="\${xacro.tokenize(${args})}"/>`).match(/v="([^"]*)"/)?.[1];
+  assert.equal(tok("'a b,c;d'"), "['a', 'b', 'c', 'd']");
+  assert.equal(tok("'a,,b', ','"), "['a', 'b']");
+  assert.equal(tok("'a,,b', ',', False"), "['a', '', 'b']");
+  assert.equal(tok("'a1b22c', '0-9'"), "['a', 'b', 'c']");
+  assert.equal(tok("'a-b', '-'"), "['a', 'b']");
+  // A "]" that comes first, and a "^" that does: the set of every other character.
+  assert.equal(tok("'a]b', ']'"), "['a', 'b']");
+  assert.equal(tok("'a^b', '^^'"), "['^']");
+  assert.equal(tok("'a b', '^ '"), "[' ']");
+  // The official stops at these with the error of Python's re module.
+  /** @param {string} args @param {RegExp} re */
+  const fails = (args, re) =>
+    assert.throws(
+      () => tok(args),
+      (/** @type {unknown} */ e) => e instanceof XacroError && re.test(e.message),
+      args,
+    );
+  fails("'a-b', 'z-a'", /ValueError: xacro\.tokenize\(\): bad character range in 'z-a'/);
+  fails("'ab', ''", /ValueError: xacro\.tokenize\(\): no separator is given/);
+  fails("'ab', '^'", /ValueError: xacro\.tokenize\(\): no separator is given/);
+  fails(
+    "'ab', 'a]'",
+    /ValueError: xacro\.tokenize\(\): a backslash or a '\]' among the separators/,
+  );
+  fails("5", /TypeError: expected string or bytes-like object, got 'int'/);
+});
+
 test("includes: relative, $(find), glob, optional, missing and malformed files", () => {
   const files = {
     "/ws/robot/package.xml": "<package><name>robot</name></package>",
