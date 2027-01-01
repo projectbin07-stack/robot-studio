@@ -22,7 +22,7 @@
   "devDependencies": {
     "@types/node": "22.20.5",
     "@types/three": "0.187.0",
-    "prettier": "3.10.1",
+    "prettier": "3.10.3",
     "three": "0.187.0",
     "typescript": "7.0.2"
   },
